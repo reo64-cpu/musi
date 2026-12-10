@@ -6,12 +6,12 @@ export const COLUMNS = [
   'name_ja', 'name_sci', 'genus', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci',
   'unidentified', 'sex', 'count', 'label_count', 'specimen_nos', 'identifier', 'id_year',
   'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'prefecture', 'city', 'locality',
-  'method', 'method_other', 'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes', 'label_printed',
+  'method', 'method_other', 'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes', 'label_printed', 'label_printed_data', 'label_printed_id',
   'photo_1', 'photo_2', 'photo_3', 'photo_4', 'photo_5', 'photo_6', 'photo_7', 'photo_8', 'photo_9', 'photo_10',
   'photo_main', 'photo_hq', 'place_manual', 'elev_manual', 'geo_pending',
   'created_at', 'updated_at', 'deleted_at',
 ];
-const BOOL = ['unidentified', 'label_printed', 'place_manual', 'elev_manual', 'geo_pending'];
+const BOOL = ['unidentified', 'label_printed', 'label_printed_data', 'label_printed_id', 'place_manual', 'elev_manual', 'geo_pending'];
 const NUM = ['count', 'label_count', 'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'photo_main'];
 
 export const photoName = (rid, i) => `${rid}_${i + 1}.jpg`;
@@ -23,7 +23,7 @@ function cell(v) {
 }
 
 export function recordToRow(r) {
-  const o = { ...r, genus: genusOf(r.name_sci), specimen_nos: (r.specimen_nos || []).join(';') };
+  const o = { ...r, genus: genusOf(r.name_sci), specimen_nos: (r.specimen_nos || []).join(';'), label_printed: r.label_printed_data && r.label_printed_id };
   (r.photos || []).forEach((p, i) => { o[`photo_${i + 1}`] = photoName(r.id, i); });
   o.photo_main = (r.photos || []).length ? (r.photo_main || 0) + 1 : '';
   o.photo_hq = (r.photos || []).map(p => p.hq ? 1 : 0).join(';');
@@ -68,6 +68,9 @@ export function rowToRecord(head, cols) {
     r[k] = v;
   }
   if (!r.id) return null;
+  // 第1段階のCSV（印刷済みの列が1つだけ）にも対応
+  if (!('label_printed_data' in o) && r.label_printed) { r.label_printed_data = true; r.label_printed_id = true; }
+  delete r.label_printed;
   if (r.record_type !== '観察') r.record_type = '採集';
   r.count = r.count || 1; r.label_count = r.label_count || r.count;
   r.specimen_nos = (o.specimen_nos || '').split(';').map(s => s.trim()).filter(Boolean);
@@ -77,4 +80,22 @@ export function rowToRecord(head, cols) {
   for (let i = 1; i <= 10; i++) if (o[`photo_${i}`]) files.push({ name: o[`photo_${i}`], hq: hq[files.length] === '1' });
   r.photo_main = o.photo_main ? Math.max(0, Number(o.photo_main) - 1) : 0;
   return { record: r, files };
+}
+
+// 予定と候補地のCSV
+export const PLAN_COLUMNS = ['id', 'name', 'start', 'end', 'lat', 'lon', 'memo', 'place_id', 'area_id', 'created_at', 'updated_at'];
+export const PLACE_COLUMNS = ['id', 'name', 'lat', 'lon', 'memo', 'created_at', 'updated_at'];
+const simpleCSV = (cols, list) => '\uFEFF' + [cols.join(','), ...list.map(o => cols.map(k => cell(o[k])).join(','))].join('\r\n') + '\r\n';
+export const plansToCSV = list => simpleCSV(PLAN_COLUMNS, list);
+export const placesToCSV = list => simpleCSV(PLACE_COLUMNS, list);
+export function csvToObjects(text) {
+  const rows = parseCSV(text);
+  if (rows.length < 2) return [];
+  const head = rows[0].map(h => h.trim());
+  return rows.slice(1).map(c => {
+    const o = {};
+    head.forEach((h, i) => { o[h] = c[i] ?? ''; });
+    for (const k of ['lat', 'lon']) o[k] = o[k] === '' || o[k] == null ? null : Number(o[k]);
+    return o;
+  }).filter(o => o.id);
 }

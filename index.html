@@ -23,17 +23,27 @@
       <div class="hud-tr">
         <button type="button" class="round" id="modeBtn" aria-label="表示モードの切り替え">表示</button>
         <button type="button" class="round" id="locBtn" aria-label="現在地へ移動">現在地</button>
+        <button type="button" class="round" id="pinBtn" aria-label="ピンの表示と色分け">ピン</button>
       </div>
       <div id="banners"></div>
+      <div id="filterBar" class="filterbar" hidden><span></span><button type="button">すべて表示</button></div>
       <button type="button" class="fab" id="recBtn">ここに記録</button>
     </section>
 
     <section id="v-list" class="view" hidden>
-      <header class="vhead"><h1>記録の一覧</h1><span id="listCount" class="muted"></span></header>
-      <div class="pad">
-        <input type="search" id="listQ" placeholder="和名・学名・地点名などで絞り込み" aria-label="絞り込み">
-      </div>
+      <header class="vhead"><h1>記録</h1><span id="listCount" class="muted"></span></header>
+      <div class="pad" id="search" style="padding-bottom:4px"></div>
       <ul id="list" class="rlist"></ul>
+    </section>
+
+    <section id="v-sp" class="view" hidden>
+      <header class="vhead"><h1>種ごとのまとめ</h1><span id="spCount" class="muted"></span></header>
+      <div class="pad" id="sp"></div>
+    </section>
+
+    <section id="v-cal" class="view" hidden>
+      <header class="vhead"><h1>予定</h1></header>
+      <div class="pad" id="cal"></div>
     </section>
 
     <section id="v-out" class="view" hidden>
@@ -49,7 +59,9 @@
 
   <nav class="tabs" aria-label="画面の切り替え">
     <button type="button" data-v="map" aria-current="page"><span class="ti ti-map"></span>地図</button>
-    <button type="button" data-v="list"><span class="ti ti-list"></span>一覧</button>
+    <button type="button" data-v="list"><span class="ti ti-list"></span>記録</button>
+    <button type="button" data-v="sp"><span class="ti ti-sp"></span>種</button>
+    <button type="button" data-v="cal"><span class="ti ti-cal"></span>予定</button>
     <button type="button" data-v="out"><span class="ti ti-out"></span>書き出し</button>
     <button type="button" data-v="set"><span class="ti ti-set"></span>設定</button>
   </nav>

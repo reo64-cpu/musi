@@ -7,12 +7,15 @@ let dbp;
 function open() {
   if (dbp) return dbp;
   dbp = new Promise((res, rej) => {
-    const q = indexedDB.open(DB_NAME, 1);
+    const q = indexedDB.open(DB_NAME, 2);
     q.onupgradeneeded = () => {
       const db = q.result;
       if (!db.objectStoreNames.contains('records')) db.createObjectStore('records', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+      // 第2段階：予定（カレンダー）と候補地
+      if (!db.objectStoreNames.contains('plans')) db.createObjectStore('plans', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('places')) db.createObjectStore('places', { keyPath: 'id' });
     };
     q.onsuccess = () => res(q.result);
     q.onerror = () => rej(q.error);
@@ -54,6 +57,9 @@ export const DEFAULT_SETTINGS = {
   mode: 'normal',       // normal / night / red
   overviewSaved: false,
   persistAsked: false,
+  pinColor: 'type',     // type（採集・観察）/ family（科）
+  pinShow: 'both',      // both / records / places
+  familyColors: {},     // 科ごとの色
 };
 export async function getSettings() {
   const m = await get('meta', 'settings');

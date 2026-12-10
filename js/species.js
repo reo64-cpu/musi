@@ -1,0 +1,127 @@
+// 種ごとのまとめ（自分の目録）と、年ごとの集計
+import { romanDate, coordText } from './format.js';
+import { TILE_URL, ATTRIBUTION } from './tiles.js';
+import { $, $$, esc, S, live, speciesKey, recordRow, fillThumbs, freeUrls, openSheet, familyColor } from './ui.js';
+import { openRename } from './rename.js';
+
+let q = '';
+let miniMap = null;
+
+// 種ごとにまとめる
+export function speciesList() {
+  const m = new Map();
+  for (const r of live()) {
+    if (!r.name_ja && !r.name_sci) continue;
+    const k = speciesKey(r);
+    if (!m.has(k)) m.set(k, { key: k, recs: [] });
+    m.get(k).recs.push(r);
+  }
+  return [...m.values()].map(s => {
+    // 分類は、空でない最新の値を使う
+    const byNew = [...s.recs].sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+    const pick = k => (byNew.find(r => r[k]) || {})[k] || '';
+    const latest = { ...byNew[0] };
+    for (const k of ['name_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci']) latest[k] = pick(k);
+    const dates = s.recs.map(r => r.date).filter(Boolean).sort();
+    return {
+      ...s, name_ja: latest.name_ja, name_sci: latest.name_sci,
+      order: latest.order_ja || latest.order_sci || '', order_sci: latest.order_sci, family: latest.family_ja || latest.family_sci || '', family_sci: latest.family_sci,
+      subfamily: latest.subfamily_ja || latest.subfamily_sci || '', subfamily_sci: latest.subfamily_sci, sample: latest,
+      n: s.recs.length, ind: s.recs.reduce((a, r) => a + (Number(r.count) || 1), 0), first: dates[0], last: dates[dates.length - 1],
+    };
+  });
+}
+
+export function renderSpecies() {
+  const box = $('#sp');
+  if (!$('#sp-q', box)) {
+    box.innerHTML = `<input type="search" id="sp-q" placeholder="種名・科名などで絞り込み" aria-label="種の絞り込み">
+      <div class="row" style="margin:10px 0"><button type="button" class="btn sm" id="sp-year">年ごとの集計</button></div><div id="sp-tree"></div>`;
+    $('#sp-q').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); tree(); });
+    $('#sp-year').onclick = openYears;
+  }
+  tree();
+}
+
+function tree() {
+  let list = speciesList();
+  $('#spCount').textContent = `${list.length}種`;
+  if (q) list = list.filter(s => [s.name_ja, s.name_sci, s.order, s.order_sci, s.family, s.family_sci, s.subfamily, s.subfamily_sci].some(v => (v || '').toLowerCase().includes(q)));
+  if (!list.length) { $('#sp-tree').innerHTML = `<p class="empty">${live().length ? '当てはまる種がありません' : 'まだ記録がありません'}</p>`; return; }
+  // 目 → 科 → 亜科
+  const sortKey = s => [s.order_sci || s.order || '~', s.family_sci || s.family || '~', s.subfamily_sci || s.subfamily || '~', s.name_sci || s.name_ja].join('|');
+  list.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  let html = '', o = null, f = null, sf = null;
+  for (const s of list) {
+    if (s.order !== o) { o = s.order; f = sf = null; html += `<h2 class="tx-o">${esc(o || '目が未入力')}${s.order_sci && s.order !== s.order_sci ? ` <small>${esc(s.order_sci)}</small>` : ''}</h2>`; }
+    if (s.family !== f) { f = s.family; sf = null; html += `<h3 class="tx-f"><i class="dot" style="background:${familyColor(s.sample)}"></i>${esc(f || '科が未入力')}${s.family_sci && s.family !== s.family_sci ? ` <small>${esc(s.family_sci)}</small>` : ''}</h3>`; }
+    if (s.subfamily !== sf) { sf = s.subfamily; if (sf) html += `<div class="tx-s">${esc(sf)}${s.subfamily_sci && sf !== s.subfamily_sci ? ` <small>${esc(s.subfamily_sci)}</small>` : ''}</div>`; }
+    html += `<button type="button" class="sp-row" data-k="${esc(s.key)}"><span><b>${esc(s.name_ja || '')}</b> <i>${esc(s.name_sci || '')}</i></span><span class="muted">${s.n}件・${s.ind}個体</span></button>`;
+  }
+  $('#sp-tree').innerHTML = html;
+  $$('.sp-row').forEach(b => b.onclick = () => openSpecies(b.dataset.k));
+}
+
+// 月ごとの個体数グラフ（HTMLの棒）
+function monthBars(recs) {
+  const m = Array(12).fill(0);
+  for (const r of recs) { const mo = Number((r.date || '').slice(5, 7)); if (mo) m[mo - 1] += Number(r.count) || 1; }
+  const mx = Math.max(...m, 1);
+  return `<div class="mbars" role="img" aria-label="月ごとの個体数">${m.map((v, i) => `<div class="mb" title="${i + 1}月 ${v}個体"><b>${v || ''}</b><i style="height:${v / mx * 100}%"></i></div>`).join('')}${m.map((_, i) => `<span>${i + 1}</span>`).join('')}</div>`;
+}
+
+export function openSpecies(key) {
+  const s = speciesList().find(x => x.key === key);
+  if (!s) return;
+  const recs = s.recs.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const places = new Map();
+  for (const r of recs) { const k = r.locality || `${r.prefecture}${r.city}` || coordText(r.lat, r.lon); places.set(k, (places.get(k) || 0) + 1); }
+  const { el, close } = openSheet(s.name_ja || s.name_sci, `
+    <p class="sp-sci"><i>${esc(s.name_sci || '')}</i></p>
+    <p class="muted">${esc([s.order, s.family, s.subfamily].filter(Boolean).join(' / '))}</p>
+    <div class="stats"><div><b>${s.n}</b>件</div><div><b>${s.ind}</b>個体</div><div><b>${places.size}</b>地点</div></div>
+    <p class="muted">初めての記録 ${esc(romanDate(s.first))}　最後の記録 ${esc(romanDate(s.last))}</p>
+    <h3>月ごとの個体数</h3>${monthBars(recs)}
+    <h3>記録した場所</h3><div id="sp-map" class="minimap"></div>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="sp-onmap">大きな地図で見る</button><button type="button" class="btn sm" id="sp-rename">学名を一括で書き換える</button></div>
+    <h3>記録の一覧</h3><ul class="rlist" id="sp-list" style="padding:0"></ul>`, { onClose: () => { if (miniMap) { miniMap.remove(); miniMap = null; } } });
+  const ul = $('#sp-list', el);
+  ul.innerHTML = recs.map(r => recordRow({ ...r, _dateText: romanDate(r.date) })).join('');
+  $$('li[data-id]', ul).forEach(li => li.onclick = () => { close(); S.fn.openRecord(S.records.find(r => r.id === li.dataset.id), false); });
+  fillThumbs(ul);
+  $('#sp-onmap', el).onclick = () => { close(); S.fn.focusRecords(recs, `${s.name_ja || s.name_sci}の記録`); };
+  $('#sp-rename', el).onclick = () => { close(); openRename(s.name_sci); };
+  const pts = recs.filter(r => r.lat != null).map(r => [r.lat, r.lon]);
+  setTimeout(() => {
+    miniMap = L.map($('#sp-map', el), { zoomControl: false, attributionControl: true });
+    L.tileLayer(TILE_URL, { maxZoom: 18, crossOrigin: true, attribution: ATTRIBUTION }).addTo(miniMap);
+    miniMap.attributionControl.setPrefix(false);
+    pts.forEach(p => L.circleMarker(p, { radius: 7, color: '#fff', weight: 2, fillColor: '#1f7fb8', fillOpacity: 1 }).addTo(miniMap));
+    if (pts.length) miniMap.fitBounds(pts, { padding: [24, 24], maxZoom: 13 }); else miniMap.setView([36.2, 138.2], 5);
+  }, 30);
+}
+
+// 年ごとの集計
+function openYears() {
+  const by = new Map();
+  for (const r of live()) {
+    const y = (r.date || '').slice(0, 4); if (!y) continue;
+    if (!by.has(y)) by.set(y, { n: 0, ind: 0, sp: new Set(), loc: new Map(), days: new Set() });
+    const o = by.get(y);
+    o.n++; o.ind += Number(r.count) || 1; o.days.add(r.date);
+    if (r.name_ja || r.name_sci) o.sp.add(speciesKey(r));
+    const l = r.locality || `${r.prefecture || ''}${r.city || ''}`;
+    if (l) o.loc.set(l, (o.loc.get(l) || 0) + 1);
+  }
+  const years = [...by.keys()].sort().reverse();
+  const mx = Math.max(1, ...years.map(y => by.get(y).n));
+  openSheet('年ごとの集計', years.length ? years.map(y => {
+    const o = by.get(y);
+    const top = [...o.loc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return `<div class="card"><h2>${esc(y)}年</h2>
+      <div class="stats"><div><b>${o.n}</b>件</div><div><b>${o.sp.size}</b>種</div><div><b>${o.ind}</b>個体</div><div><b>${o.days.size}</b>日</div></div>
+      <div class="hbar"><i style="width:${o.n / mx * 100}%"></i></div>
+      <b style="display:block;margin-top:10px">よく行った場所</b>
+      <ol class="rank">${top.map(([l, n]) => `<li><span>${esc(l)}</span><span class="muted">${n}件</span></li>`).join('')}</ol></div>`;
+  }).join('') : '<p class="empty">まだ記録がありません</p>');
+}
