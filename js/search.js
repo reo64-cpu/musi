@@ -8,7 +8,7 @@ let built = false;
 const has = (vals, q) => { const ql = q.toLowerCase(); return vals.some(v => (v || '').toLowerCase().includes(ql)); };
 
 export function matches(r) {
-  if (Q.text && !has([r.name_ja, r.name_sci, r.locality, r.prefecture, r.city, r.notes, r.order_ja, r.order_sci, r.family_ja, r.family_sci, r.subfamily_ja, r.subfamily_sci, ...(r.specimen_nos || [])], Q.text)) return false;
+  if (Q.text && !has([r.name_ja, r.name_sci, r.locality, r.prefecture, r.city, r.notes, r.order_ja, r.order_sci, r.family_ja, r.family_sci, r.subfamily_ja, r.subfamily_sci, r.no_ja ? '和名なし' : '', r.unidentified ? '未同定' : '', ...(r.specimen_nos || [])], Q.text)) return false;
   if (Q.order && !has([r.order_ja, r.order_sci], Q.order)) return false;
   if (Q.family && !has([r.family_ja, r.family_sci], Q.family)) return false;
   if (Q.subfamily && !has([r.subfamily_ja, r.subfamily_sci], Q.subfamily)) return false;

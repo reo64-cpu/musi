@@ -4,14 +4,14 @@ import { genusOf } from './format.js';
 export const COLUMNS = [
   'id', 'record_type', 'date', 'time', 'recorder',
   'name_ja', 'name_sci', 'genus', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci',
-  'unidentified', 'sex', 'count', 'label_count', 'specimen_nos', 'identifier', 'id_year',
+  'unidentified', 'no_ja', 'sex', 'count', 'label_count', 'specimen_nos', 'identifier', 'id_year',
   'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'prefecture', 'city', 'locality',
   'method', 'method_other', 'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes', 'label_printed', 'label_printed_data', 'label_printed_id',
   'photo_1', 'photo_2', 'photo_3', 'photo_4', 'photo_5', 'photo_6', 'photo_7', 'photo_8', 'photo_9', 'photo_10',
   'photo_main', 'photo_hq', 'place_manual', 'elev_manual', 'geo_pending',
   'created_at', 'updated_at', 'deleted_at',
 ];
-const BOOL = ['unidentified', 'label_printed', 'label_printed_data', 'label_printed_id', 'place_manual', 'elev_manual', 'geo_pending'];
+const BOOL = ['unidentified', 'no_ja', 'label_printed', 'label_printed_data', 'label_printed_id', 'place_manual', 'elev_manual', 'geo_pending'];
 const NUM = ['count', 'label_count', 'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'photo_main'];
 
 export const photoName = (rid, i) => `${rid}_${i + 1}.jpg`;

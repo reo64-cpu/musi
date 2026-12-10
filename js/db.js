@@ -58,7 +58,7 @@ export const DEFAULT_SETTINGS = {
   overviewSaved: false,
   persistAsked: false,
   pinColor: 'type',     // type（採集・観察）/ family（科）
-  pinShow: 'both',      // both / records / places
+  pinShow: 'both', mapType: 'std', compass: false,      // both / records / places
   familyColors: {},     // 科ごとの色
 };
 export async function getSettings() {

@@ -95,7 +95,7 @@ export function openSheet(title, bodyHtml, { save, onClose } = {}) {
 // 一覧の1行
 export function recordRow(r, extra = '') {
   return `<li data-id="${esc(r.id)}"><span class="noimg"></span><div>
-    <div class="nm">${esc(recTitle(r))}${r.unidentified ? ' <span class="badge wait">未同定</span>' : ''}</div>${r.name_sci ? `<div class="sci">${esc(r.name_sci)}</div>` : ''}
+    <div class="nm">${esc(recTitle(r))}${r.unidentified ? ' <span class="badge wait">未同定</span>' : ''}${r.no_ja ? ' <span class="badge wait2">和名なし</span>' : ''}</div>${r.name_sci ? `<div class="sci">${esc(r.name_sci)}</div>` : ''}
     <div class="meta">${esc(r._dateText || '')}　${esc([(r.prefecture || '') + (r.city || ''), r.locality].filter(Boolean).join(' '))}</div>${extra}</div>
     <div><span class="badge ${r.record_type === '観察' ? 'obs' : 'col'}">${esc(r.record_type)}</span>${r.geo_pending ? '<br><span class="badge wait" title="電波が入ったら地名と標高を入れます">地名待ち</span>' : ''}</div></li>`;
 }

@@ -78,6 +78,13 @@ export function idLabelLines(r, no) {
   const L = [];
   if (r.name_ja) L.push({ t: r.name_ja });
   if (r.name_sci) L.push({ t: r.name_sci, italic: true });
+  // 未同定で種名がないときは、分かっている分類（科・目）を載せる
+  if (!r.name_ja && !r.name_sci) {
+    const ja = r.subfamily_ja || r.family_ja || r.order_ja, sci = r.subfamily_sci || r.family_sci || r.order_sci;
+    if (ja) L.push({ t: ja });
+    if (sci) L.push({ t: sci });
+    if (!ja && !sci && r.unidentified) L.push({ t: '未同定' });
+  }
   if (r.sex && r.sex !== '不明') L.push({ t: r.sex });
   if (r.identifier || r.id_year) L.push({ t: `同定：${[r.identifier, r.id_year].filter(Boolean).join(' ')}` });
   if (no) L.push({ t: no });
@@ -106,3 +113,14 @@ export function distance(a, b) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+
+// 2点間の方位（度、北=0 時計回り）
+export function bearing(a, b) {
+  const toR = x => x * Math.PI / 180;
+  const y = Math.sin(toR(b.lon - a.lon)) * Math.cos(toR(b.lat));
+  const x = Math.cos(toR(a.lat)) * Math.sin(toR(b.lat)) - Math.sin(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.cos(toR(b.lon - a.lon));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+export const DIRS = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'];
+export const dirName = deg => DIRS[Math.round(deg / 22.5) % 16];
+export const fmtDist = m => m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)}km`;

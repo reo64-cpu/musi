@@ -1,5 +1,11 @@
 // 地図（国土地理院の地図タイル）を端末に保存する
 export const TILE_URL = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
+// 地図の種類（すべて国土地理院の地理院タイル）
+export const LAYERS = {
+  std: { name: '標準地図', url: TILE_URL, maxNative: 18, mb: 0.06 },
+  photo: { name: '航空写真', url: 'https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', maxNative: 18, mb: 0.03 },
+  relief: { name: '陰影起伏図', url: 'https://cyberjapandata.gsi.go.jp/xyz/hillshademap/{z}/{x}/{y}.png', maxNative: 16, mb: 0.02 },
+};
 export const TILE_CACHE = 'tiles-v1';
 export const ATTRIBUTION = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a>';
 
@@ -8,15 +14,16 @@ const lat2y = (lat, z) => {
   const r = lat * Math.PI / 180;
   return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z);
 };
-export const tileUrl = (z, x, y) => TILE_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+export const tileUrl = (z, x, y, type = 'std') => (LAYERS[type] || LAYERS.std).url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
 
 // bbox = {s,w,n,e}
-export function tilesFor(bbox, zmin, zmax) {
+export function tilesFor(bbox, zmin, zmax, type = 'std') {
   const out = [];
+  zmax = Math.min(zmax, (LAYERS[type] || LAYERS.std).maxNative);
   for (let z = zmin; z <= zmax; z++) {
     const x0 = lon2x(bbox.w, z), x1 = lon2x(bbox.e, z);
     const y0 = lat2y(bbox.n, z), y1 = lat2y(bbox.s, z);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(tileUrl(z, x, y));
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push(tileUrl(z, x, y, type));
   }
   return out;
 }
@@ -59,9 +66,9 @@ export async function download(urls, onProgress, signal) {
 
 // 範囲の削除（ほかの範囲と重なるタイルは残す）
 export async function removeArea(area, others) {
-  const keep = new Set(others.flatMap(a => tilesFor(a.bbox, a.zmin, a.zmax)));
+  const keep = new Set(others.flatMap(a => tilesFor(a.bbox, a.zmin, a.zmax, a.type || 'std')));
   const cache = await caches.open(TILE_CACHE);
-  for (const u of tilesFor(area.bbox, area.zmin, area.zmax)) if (!keep.has(u)) await cache.delete(u);
+  for (const u of tilesFor(area.bbox, area.zmin, area.zmax, area.type || 'std')) if (!keep.has(u)) await cache.delete(u);
 }
 
 export async function cachedTileCount() {

@@ -56,7 +56,7 @@ function tree() {
     if (s.order !== o) { o = s.order; f = sf = null; html += `<h2 class="tx-o">${esc(o || '目が未入力')}${s.order_sci && s.order !== s.order_sci ? ` <small>${esc(s.order_sci)}</small>` : ''}</h2>`; }
     if (s.family !== f) { f = s.family; sf = null; html += `<h3 class="tx-f"><i class="dot" style="background:${familyColor(s.sample)}"></i>${esc(f || '科が未入力')}${s.family_sci && s.family !== s.family_sci ? ` <small>${esc(s.family_sci)}</small>` : ''}</h3>`; }
     if (s.subfamily !== sf) { sf = s.subfamily; if (sf) html += `<div class="tx-s">${esc(sf)}${s.subfamily_sci && sf !== s.subfamily_sci ? ` <small>${esc(s.subfamily_sci)}</small>` : ''}</div>`; }
-    html += `<button type="button" class="sp-row" data-k="${esc(s.key)}"><span><b>${esc(s.name_ja || '')}</b> <i>${esc(s.name_sci || '')}</i></span><span class="muted">${s.n}件・${s.ind}個体</span></button>`;
+    html += `<button type="button" class="sp-row" data-k="${esc(s.key)}"><span><b>${s.name_ja ? esc(s.name_ja) : '<span class="muted">和名なし</span>'}</b> <i>${esc(s.name_sci || '')}</i></span><span class="muted">${s.n}件・${s.ind}個体</span></button>`;
   }
   $('#sp-tree').innerHTML = html;
   $$('.sp-row').forEach(b => b.onclick = () => openSpecies(b.dataset.k));

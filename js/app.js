@@ -1,8 +1,8 @@
-// 採集記録 — 第1段階＋第2段階
+// 採集記録 — 第1〜3段階
 import * as db from './db.js';
 import { romanDate, labelDate, coordText, genusOf, specimenNo, parseSpecimenNo, today, nowTime, defaultRecordDate, distance, TRAP_METHODS } from './format.js';
 import { fillRecord } from './geo.js';
-import { TILE_URL, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, download, removeArea, cachedTileCount } from './tiles.js';
+import { LAYERS, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, download, removeArea, cachedTileCount } from './tiles.js';
 import { makePhoto } from './photos.js';
 import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, csvToObjects } from './csv.js';
 import { makeLabelPdf } from './labels.js';
@@ -11,6 +11,7 @@ import { renderSearch } from './search.js';
 import { renderSpecies } from './species.js';
 import { renderCalendar, openPlan } from './calendar.js';
 import { bulkRenameCard, openRename } from './rename.js';
+import { startCursor, cursorActive, initCompass, meHtml, startNav, drawNav } from './field.js';
 
 const TRASH_DAYS = 30;
 const MAX_PHOTOS = 10;
@@ -22,10 +23,11 @@ async function start() {
   S.records = await db.getAll('records');
   S.plans = await db.getAll('plans');
   S.places = await db.getAll('places');
-  Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo });
+  Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav });
   await purgeTrash();
   initMap();
   initTabs();
+  initCompass();
   renderMarkers();
   startGps();
   banners();
@@ -43,23 +45,42 @@ function initMap() {
   const last = JSON.parse(localStorage.getItem('view') || 'null');
   const m = L.map('map', { zoomControl: false, attributionControl: true, minZoom: 5, maxZoom: 18 })
     .setView(last ? last.c : [36.2, 138.2], last ? last.z : 5);
-  L.tileLayer(TILE_URL, { maxZoom: 18, maxNativeZoom: 18, crossOrigin: true, attribution: ATTRIBUTION }).addTo(m);
   m.attributionControl.setPrefix(false);
+  S.map = m;
+  setMapType(S.settings.mapType || 'std');
   S.layer = L.layerGroup().addTo(m);
   m.on('moveend', () => localStorage.setItem('view', JSON.stringify({ c: m.getCenter(), z: m.getZoom() })));
-  m.on('contextmenu', async e => {
-    const lat = +e.latlng.lat.toFixed(6), lon = +e.latlng.lng.toFixed(6);
-    if (S.picking) return S.picking({ lat, lon });
-    const v = await ask('この地点をどうしますか？', `<p>${esc(coordText(lat, lon))}</p><p>「記録する」は新しいピンを立てます（GPSの精度は記録されません）。「候補地」は、まだ行っていない場所として☆で保存します。</p>`,
-      [{ label: 'やめる', value: 0 }, { label: '候補地として保存', value: 'place' }, { label: '記録する', value: 'rec', cls: 'pri' }]);
-    if (v === 'rec') openRecord(newRecord({ lat, lon, gps_accuracy_m: null }), true);
-    if (v === 'place') openPlace({ lat, lon });
+  // 長押し：その地点にカーソルを出す（カーソル中はその地点へ移動）
+  m.on('contextmenu', e => {
+    if (cursorActive()) { m.panTo(e.latlng); return; }
+    pinCursor({ lat: e.latlng.lat, lon: e.latlng.lng, zoom: m.getZoom() });
   });
-  S.map = m;
   $('#locBtn').onclick = () => { if (S.pos) m.setView([S.pos.lat, S.pos.lon], Math.max(m.getZoom(), 15)); else toast('現在地をまだ取得できていません'); };
   $('#modeBtn').onclick = cycleMode;
   $('#pinBtn').onclick = pinOptions;
   $('#recBtn').onclick = recordHere;
+  $('#pickBtn').onclick = () => pinCursor(null);
+}
+
+// 地図の種類（標準・航空写真・陰影起伏図）
+function setMapType(type) {
+  const t = LAYERS[type] ? type : 'std';
+  if (S.base) S.base.remove();
+  S.base = L.tileLayer(LAYERS[t].url, { maxZoom: 18, maxNativeZoom: LAYERS[t].maxNative, crossOrigin: true, attribution: ATTRIBUTION }).addTo(S.map);
+  S.base.bringToBack();
+  S.settings.mapType = t;
+}
+
+// カーソルで位置を決めてピンを立てる
+function pinCursor(at) {
+  startCursor({
+    title: '十字の位置にピンを立てます（地図をタップすると十字が移ります）',
+    at,
+    actions: [
+      { label: '候補地にする', fn: p => openPlace(p) },
+      { label: 'ここに記録', cls: 'pri', fn: p => openRecord(newRecord({ ...p, gps_accuracy_m: null }), true) },
+    ],
+  });
 }
 
 function setMode(mode) {
@@ -76,11 +97,13 @@ function cycleMode() {
 function pinOptions() {
   const st = S.settings;
   const seg = (name, list, cur) => `<div class="seg" data-g="${name}" style="margin:6px 0 14px">${list.map(([v, n]) => `<button type="button" data-v="${v}" aria-pressed="${cur === v}">${n}</button>`).join('')}</div>`;
-  ask('ピンの表示', `<b>表示するもの</b>${seg('show', [['both', '両方'], ['records', '記録だけ'], ['places', '候補地だけ']], st.pinShow)}
-    <b>色分け</b>${seg('color', [['type', '採集・観察'], ['family', '科']], st.pinColor)}<div id="pin-legend"></div>`, [{ label: '閉じる', value: 0, cls: 'pri' }]);
+  ask('地図の表示', `<b>地図の種類</b>${seg('type', Object.entries(LAYERS).map(([k, v]) => [k, v.name]), st.mapType || 'std')}
+    <b>ピンの表示</b>${seg('show', [['both', '両方'], ['records', '記録だけ'], ['places', '候補地だけ']], st.pinShow)}
+    <b>ピンの色分け</b>${seg('color', [['type', '採集・観察'], ['family', '科']], st.pinColor)}<div id="pin-legend"></div>`, [{ label: '閉じる', value: 0, cls: 'pri' }]);
   const legend = () => { $('#pin-legend').innerHTML = pinLegend(); };
   $$('#dlg-b .seg').forEach(g => $$('button', g).forEach(b => b.onclick = () => {
-    if (g.dataset.g === 'show') st.pinShow = b.dataset.v; else st.pinColor = b.dataset.v;
+    if (g.dataset.g === 'type') setMapType(b.dataset.v);
+    else if (g.dataset.g === 'show') st.pinShow = b.dataset.v; else st.pinColor = b.dataset.v;
     $$('button', g).forEach(x => x.setAttribute('aria-pressed', x === b));
     saveSettings(); renderMarkers(); legend();
   }));
@@ -125,6 +148,7 @@ function renderMarkers() {
           const u = await thumbUrl(r);
           if (u) { const ni = $('.noimg', el); if (ni) ni.outerHTML = `<img src="${u}" alt="">`; }
           $('[data-open]', el).onclick = () => openRecord(S.records.find(x => x.id === r.id), false);
+          $('[data-nav]', el).onclick = () => startNav({ lat: r.lat, lon: r.lon, name: recTitle(r) });
         });
       });
     }
@@ -134,10 +158,11 @@ function renderMarkers() {
       const icon = L.divIcon({ className: '', html: '<div class="star">★</div>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12] });
       const mk = L.marker([p.lat, p.lon], { icon, title: p.name }).addTo(S.layer);
       mk.bindPopup(() => `<div><b>☆ ${esc(p.name || '候補地')}</b><div class="coord">${esc(coordText(p.lat, p.lon))}</div>${p.memo ? `<div style="white-space:pre-wrap">${esc(p.memo)}</div>` : ''}
-        <div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-edit>編集</button><button type="button" class="btn sm pri" data-plan>予定を作る</button></div></div>`, { maxWidth: 280 });
+        <div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-edit>編集</button><button type="button" class="btn sm" data-nav>案内</button><button type="button" class="btn sm pri" data-plan>予定を作る</button></div></div>`, { maxWidth: 280 });
       mk.on('popupopen', e => {
         const el = e.popup.getElement();
         $('[data-edit]', el).onclick = () => openPlace(p);
+        $('[data-nav]', el).onclick = () => startNav({ lat: p.lat, lon: p.lon, name: '☆ ' + (p.name || '候補地') });
         $('[data-plan]', el).onclick = () => { S.map.closePopup(); openPlan({ name: p.name, lat: p.lat, lon: p.lon, place_id: p.id, memo: '' }, true); };
       });
     }
@@ -147,7 +172,7 @@ function popupHtml(r) {
   return `<div class="pop"><div class="noimg"></div><div><b>${esc(recTitle(r))}</b>${r.name_sci ? `<i>${esc(r.name_sci)}</i>` : ''}
   <div>${esc(romanDate(r.date))}　${esc(r.record_type)}</div><div>${esc(r.locality || '')}</div>
   <div class="coord">${esc(coordText(r.lat, r.lon))} ${esc(fmtAcc(r.gps_accuracy_m))}</div>
-  <button type="button" class="btn sm" data-open>開く</button></div></div>`;
+  <div class="row" style="gap:6px;margin-top:4px"><button type="button" class="btn sm" data-open>開く</button><button type="button" class="btn sm" data-nav>案内</button></div></div></div>`;
 }
 
 // 検索結果などを地図に絞って表示
@@ -205,9 +230,10 @@ function startGps() {
     const h = $('#hud-acc'); h.textContent = `GPSの精度 ${fmtAcc(acc)}${bad ? '（誤差が大きい）' : ''}`; h.classList.toggle('bad', bad);
     if (!S.me) {
       S.meAcc = L.circle([lat, lon], { radius: acc, weight: 1, color: '#2a7de1', fillOpacity: .08, interactive: false }).addTo(S.map);
-      S.me = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 1000 }).addTo(S.map);
+      S.me = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: meHtml, iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 1000 }).addTo(S.map);
       if (!localStorage.getItem('view')) S.map.setView([lat, lon], 15);
     } else { S.me.setLatLng([lat, lon]); S.meAcc.setLatLng([lat, lon]).setRadius(acc); }
+    drawNav();
     if (S.waiting && acc <= S.settings.gpsWarn) { const w = S.waiting; S.waiting = null; $('#toast').hidden = true; w(); }
   }, err => {
     $('#hud-coord').textContent = err.code === 1 ? '位置情報の使用が許可されていません' : '現在地を取得中…';
@@ -242,7 +268,7 @@ function newRecord(over = {}) {
   return {
     id: db.newId('R'), record_type: '採集', date: today(d), time: nowTime(d), recorder: st.recorders[0] || '',
     name_ja: '', name_sci: '', order_ja: '', order_sci: '', family_ja: '', family_sci: '', subfamily_ja: '', subfamily_sci: '',
-    unidentified: false, sex: '', count: 1, label_count: 1, specimen_nos: [], identifier: st.recorders[0] || '', id_year: String(d.getFullYear()),
+    unidentified: false, no_ja: false, sex: '', count: 1, label_count: 1, specimen_nos: [], identifier: st.recorders[0] || '', id_year: String(d.getFullYear()),
     lat: null, lon: null, gps_accuracy_m: null, elevation_m: null, prefecture: '', city: '', locality: '', geo_hint: '',
     method: '', method_other: '', trap_set_date: '', trap_collect_date: '', trap_due_date: '', notes: '', label_printed_data: false, label_printed_id: false,
     photos: [], photo_main: 0, place_manual: false, elev_manual: false, geo_pending: true,
@@ -316,10 +342,10 @@ async function openRecord(rec, isNew) {
     <label class="f" for="f-recorder">採集者・観察者</label><select id="f-recorder">${opt(st.recorders, W.recorder)}</select>
 
     <h3>種名</h3>
+    <div class="flags" role="group" aria-label="種名の状態"><button type="button" class="chip" id="f-noja" aria-pressed="false">和名なし</button><button type="button" class="chip" id="f-unid" aria-pressed="false">未同定</button></div>
     <div><label class="f" for="f-name_ja">和名</label><input type="text" id="f-name_ja" autocomplete="off" placeholder="打ち始めると過去の記録から候補が出ます"></div>
     <div><label class="f" for="f-name_sci">学名</label><input type="text" id="f-name_sci" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：Rosalia batesi"></div>
     <div class="note" id="f-genus"></div>
-    <label class="chk"><input type="checkbox" id="f-unidentified"> 未同定</label>
     <details id="f-taxa"><summary>分類（目・科・亜科）</summary>
       <div class="grid2">
         <div><label class="f" for="f-order_ja">目（和名）</label><input type="text" id="f-order_ja" autocomplete="off"></div>
@@ -350,7 +376,7 @@ async function openRecord(rec, isNew) {
       <div><label class="f" for="f-lat">緯度（十進）</label><input type="number" id="f-lat" step="0.000001" inputmode="decimal"></div>
       <div><label class="f" for="f-lon">経度（十進）</label><input type="number" id="f-lon" step="0.000001" inputmode="decimal"></div>
     </div>
-    <div class="row" style="margin-top:6px"><span class="note" id="f-acc" style="flex:1"></span><button type="button" class="btn sm" id="f-here">現在地にする</button></div>
+    <div class="row" style="margin-top:6px"><span class="note" id="f-acc" style="flex:1"></span><button type="button" class="btn sm" id="f-here">現在地にする</button><button type="button" class="btn sm" id="f-mappos">地図で位置を直す</button></div>
     <div class="grid3">
       <div><label class="f" for="f-elevation_m">標高（m）</label><input type="number" id="f-elevation_m" inputmode="numeric"></div>
       <div><label class="f" for="f-prefecture">都道府県</label><input type="text" id="f-prefecture"></div>
@@ -391,7 +417,8 @@ async function openRecord(rec, isNew) {
     'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes'];
   const setVal = (force) => {
     fields.forEach(k => { const el = $('#f-' + k); if (el && (force || document.activeElement !== el)) el.value = W[k] ?? ''; });
-    $('#f-unidentified').checked = !!W.unidentified;
+    $('#f-unid').setAttribute('aria-pressed', !!W.unidentified);
+    $('#f-noja').setAttribute('aria-pressed', !!W.no_ja);
     $('#f-pd').checked = !!W.label_printed_data; $('#f-pi').checked = !!W.label_printed_id;
     segSet('#f-type', W.record_type); segSet('#f-sex', W.sex);
     const mv = W.method && !st.methods.includes(W.method) && W.method !== 'その他' ? 'その他' : W.method;
@@ -404,6 +431,7 @@ async function openRecord(rec, isNew) {
     $('#f-trap-wrap').hidden = !TRAP_METHODS.includes(W.method);
     $('#f-lc-wrap').style.visibility = W.record_type === '採集' ? 'visible' : 'hidden';
     $('#f-printed').hidden = W.record_type !== '採集';
+    const nj = $('#f-name_ja'); nj.disabled = !!W.no_ja; nj.placeholder = W.no_ja ? '和名なし' : '打ち始めると過去の記録から候補が出ます';
     const g = genusOf(W.name_sci);
     $('#f-genus').textContent = g ? `属：${g}（学名から自動）` : '';
     $('#f-acc').textContent = W.gps_accuracy_m != null ? `GPSの精度 ${fmtAcc(W.gps_accuracy_m)}` : 'GPSの精度：なし（地図や手入力で決めた座標）';
@@ -436,7 +464,24 @@ async function openRecord(rec, isNew) {
       refresh();
     });
   });
-  $('#f-unidentified').onchange = e => { W.unidentified = e.target.checked; };
+  $('#f-unid').onclick = () => { W.unidentified = !W.unidentified; setVal(true); };
+  $('#f-noja').onclick = () => { W.no_ja = !W.no_ja; if (W.no_ja) W.name_ja = ''; setVal(true); };
+  // 地図で位置を直す：入力画面をいったん隠してカーソルで選ぶ
+  $('#f-mappos').onclick = () => {
+    sh.hidden = true;
+    const at = W.lat != null && W.lon != null ? { lat: W.lat, lon: W.lon, zoom: Math.max(S.map.getZoom(), 17) } : null;
+    startCursor({
+      title: '十字を正しい位置に合わせてください', at,
+      onCancel: () => { sh.hidden = false; },
+      actions: [{ label: 'この位置にする', cls: 'pri', fn: p => {
+        sh.hidden = false;
+        W.lat = p.lat; W.lon = p.lon; W.gps_accuracy_m = null; W.geo_pending = true;
+        if (!W.place_manual) { W.prefecture = ''; W.city = ''; }
+        if (!W.elev_manual) W.elevation_m = null;
+        setVal(true);
+      } }],
+    });
+  };
   $('#f-pd').onchange = e => { W.label_printed_data = e.target.checked; };
   $('#f-pi').onchange = e => { W.label_printed_id = e.target.checked; };
   $$('#f-type button').forEach(b => b.onclick = () => { W.record_type = b.dataset.v; segSet('#f-type', W.record_type); refresh(); });
@@ -461,11 +506,12 @@ async function openRecord(rec, isNew) {
   // 入力候補
   const fill = o => { Object.assign(W, o); setVal(true); };
   const taxa = taxaIndex();
+  // 和名がない種（no_ja）も学名の候補に出す
   const taxaItems = q => {
     const ql = q.toLowerCase();
     return taxa.filter(r => !q || (r.name_ja || '').includes(q) || (r.name_sci || '').toLowerCase().includes(ql)).map(r => ({
       html: `${esc(r.name_ja || '—')} <i>${esc(r.name_sci)}</i><small>${esc([r.order_ja, r.family_ja, r.subfamily_ja].filter(Boolean).join(' / '))}</small>`,
-      apply: () => fill({ name_ja: r.name_ja, name_sci: r.name_sci, order_ja: r.order_ja, order_sci: r.order_sci, family_ja: r.family_ja, family_sci: r.family_sci, subfamily_ja: r.subfamily_ja, subfamily_sci: r.subfamily_sci }),
+      apply: () => fill({ name_ja: r.name_ja, no_ja: !!r.no_ja, name_sci: r.name_sci, order_ja: r.order_ja, order_sci: r.order_sci, family_ja: r.family_ja, family_sci: r.family_sci, subfamily_ja: r.subfamily_ja, subfamily_sci: r.subfamily_sci }),
     }));
   };
   attachSuggest($('#f-name_ja'), q => q ? taxaItems(q) : []);
@@ -602,6 +648,16 @@ async function saveRecord() {
   } finally { btns.forEach(b => { b.disabled = false; }); }
 }
 
+async function saveRecordObj(r) {
+  r.updated_at = stamp();
+  const rec = clean(r);
+  await db.put('records', rec);
+  const i = S.records.findIndex(x => x.id === rec.id);
+  if (i >= 0) S.records[i] = rec; else S.records.push(rec);
+  renderMarkers(); renderList();
+  return rec;
+}
+
 async function askPersist() {
   if (S.settings.persistAsked || !navigator.storage || !navigator.storage.persist) return;
   S.settings.persistAsked = true; await saveSettings();
@@ -667,13 +723,13 @@ async function runDownload(urls, name) {
   toast(ctl.signal.aborted ? '保存を中止しました' : `${name}を保存しました（${(res.bytes / 1048576).toFixed(1)}MB${res.failed ? `、${res.failed}枚失敗` : ''}）`);
   return res;
 }
-async function saveArea(name, bbox, zmax) {
-  const urls = tilesFor(bbox, 9, zmax);
+async function saveArea(name, bbox, zmax, type = 'std') {
+  const urls = tilesFor(bbox, 9, zmax, type);
   if (urls.length > MAX_TILES) { toast(`範囲が広すぎます（${urls.length}枚）。範囲を狭めるか、細かさを下げてください`); return; }
   if (!navigator.onLine) { toast('電波がないため保存できません'); return; }
   const res = await runDownload(urls, name);
   const areas = await db.getAreas();
-  const area = { id: db.newId('A'), name, bbox, zmin: 9, zmax, tiles: urls.length, bytes: res.bytes, date: today() };
+  const area = { id: db.newId('A'), name, type, bbox, zmin: 9, zmax, tiles: urls.length, bytes: res.bytes, date: today() };
   areas.push(area);
   await db.saveAreas(areas);
   renderSettings();
@@ -926,9 +982,10 @@ async function renderSettings() {
       <div><label class="f" for="s-z">細かさ</label><select id="s-z"><option value="15">ふつう</option><option value="16" selected>細かい</option><option value="17">とても細かい</option></select></div>
       <div><label class="f" for="s-an">名前</label><input type="text" id="s-an" placeholder="例：高尾山"></div>
     </div>
+    <label class="f" for="s-t">地図の種類</label><select id="s-t">${Object.entries(LAYERS).map(([k, v]) => `<option value="${k}" ${k === (st.mapType || 'std') ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
     <p class="muted" id="s-est" style="margin-top:6px"></p>
     <button type="button" class="btn pri" id="s-save">この範囲を保存</button>
-    <div style="margin-top:12px">${areas.length ? areas.map(a => `<div class="item"><span>${esc(a.name)}<br><small class="muted">${esc(a.date)}・${a.tiles}枚・${(a.bytes / 1048576).toFixed(1)}MB</small></span><button type="button" class="btn sm" data-go="${esc(a.id)}">表示</button><button type="button" class="btn sm dng" data-rm="${esc(a.id)}">削除</button></div>`).join('') : '<p class="muted">保存した範囲はまだありません</p>'}</div>
+    <div style="margin-top:12px">${areas.length ? areas.map(a => `<div class="item"><span>${esc(a.name)}<br><small class="muted">${esc(LAYERS[a.type || 'std'].name)}・${esc(a.date)}・${a.tiles}枚・${(a.bytes / 1048576).toFixed(1)}MB</small></span><button type="button" class="btn sm" data-go="${esc(a.id)}">表示</button><button type="button" class="btn sm dng" data-rm="${esc(a.id)}">削除</button></div>`).join('') : '<p class="muted">保存した範囲はまだありません</p>'}</div>
     <p class="muted" style="margin-top:8px">端末に保存されている地図：${tiles}枚。地図は国土地理院の地理院タイルを使っています。</p></div>
 
   <div class="card"><h2>採集者・観察者</h2><p>一番上の人が、新しい記録に最初から入ります。同定者の選択肢にも使います。</p>
@@ -968,7 +1025,7 @@ async function renderSettings() {
     ${persisted ? '記録は消えにくい設定（永続保存）になっています。' : '永続保存はまだ許可されていません。ホーム画面に追加すると許可されやすくなります。'}<br>
     Chromeの「サイトのデータを削除」やアプリの削除をすると、記録もすべて消えます。定期的にzipを書き出してください。</p></div>
 
-  <p class="muted">採集記録 第2段階　地図・地名・標高：国土地理院</p>`;
+  <p class="muted">採集記録 第3段階　地図・地名・標高：国土地理院</p>`;
 
   $$('#s-mode button').forEach(b => b.onclick = () => { setMode(b.dataset.v); renderSettings(); });
   $$('#s-pc button').forEach(b => b.onclick = () => { st.pinColor = b.dataset.v; saveSettings(); renderMarkers(); renderSettings(); });
@@ -977,13 +1034,14 @@ async function renderSettings() {
   const ov = $('#s-ov'); if (ov) ov.onclick = saveOverview;
   const est2 = () => {
     const c = S.map.getCenter();
-    const n = tilesFor(bboxAround(c.lat, c.lng, +$('#s-r').value), 9, +$('#s-z').value).length;
-    $('#s-est').textContent = `中心 ${coordText(c.lat, c.lng)}・約${n}枚・約${Math.round(n * 0.06)}MB${n > MAX_TILES ? '（広すぎます）' : ''}`;
+    const t = $('#s-t').value;
+    const n = tilesFor(bboxAround(c.lat, c.lng, +$('#s-r').value), 9, +$('#s-z').value, t).length;
+    $('#s-est').textContent = `中心 ${coordText(c.lat, c.lng)}・約${n}枚・約${Math.max(1, Math.round(n * LAYERS[t].mb))}MB${n > MAX_TILES ? '（広すぎます）' : ''}`;
   };
-  $('#s-r').onchange = est2; $('#s-z').onchange = est2; est2();
+  $('#s-r').onchange = est2; $('#s-z').onchange = est2; $('#s-t').onchange = est2; est2();
   $('#s-save').onclick = () => {
     const c = S.map.getCenter();
-    saveArea($('#s-an').value.trim() || `${coordText(c.lat, c.lng)} 周辺`, bboxAround(c.lat, c.lng, +$('#s-r').value), +$('#s-z').value);
+    saveArea($('#s-an').value.trim() || `${coordText(c.lat, c.lng)} 周辺`, bboxAround(c.lat, c.lng, +$('#s-r').value), +$('#s-z').value, $('#s-t').value);
   };
   $$('[data-go]').forEach(b => b.onclick = async () => {
     const a = (await db.getAreas()).find(x => x.id === b.dataset.go);
