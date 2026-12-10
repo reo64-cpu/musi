@@ -301,3 +301,7 @@ html[data-mode=red] .lpin { background: #000 !important; color: #ff3b2f; border-
 .mbars.g2 .bc.lit i { background: var(--lit); }
 .mbars.g2 .bc b { font-size: 11px; font-weight: 600; margin-bottom: 2px; }
 .mbars.g2 .bc.lit b { color: var(--lit); }
+
+.au-row { margin-top: 6px; gap: 6px; flex-wrap: nowrap; }
+ul.plain { list-style: none; padding: 0; margin: 4px 0 8px; }
+ul.plain li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }

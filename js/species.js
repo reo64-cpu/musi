@@ -152,7 +152,7 @@ export function openSpecies(key) {
     <p class="muted">初めての記録 ${esc(romanDate(s.first))}　最後の記録 ${esc(romanDate(s.last))}</p>
     ${graphSection(recs, s.lit)}
     <h3>記録した場所</h3><div id="sp-map" class="minimap"></div>
-    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="sp-onmap">大きな地図で見る</button><button type="button" class="btn sm" id="sp-rename">学名を一括で書き換える</button><button type="button" class="btn sm" id="sp-reg">${s.reg ? '登録した情報を編集' : 'この種の情報を登録'}</button></div>
+    <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="sp-onmap">大きな地図で見る</button><button type="button" class="btn sm" id="sp-rename">学名を一括で書き換える</button><button type="button" class="btn sm" id="sp-reg">${s.reg ? '登録した情報を編集' : 'この種の情報を登録'}</button><button type="button" class="btn sm" id="sp-litadd">文献記録を追加</button></div>
     <h3>記録の一覧</h3><ul class="rlist" id="sp-list" style="padding:0"></ul>
     ${litSection(s.lit)}`, { onClose: () => { if (miniMap) { miniMap.remove(); miniMap = null; } } });
   const ul = $('#sp-list', el);
@@ -163,6 +163,7 @@ export function openSpecies(key) {
   bindGraph(el, recs, s.lit);
   $('#sp-onmap', el).onclick = () => { close(); S.fn.focusRecords(recs, `${s.name_ja || s.name_sci}の記録`); };
   $('#sp-rename', el).onclick = () => { close(); openRename(s.name_sci); };
+  $('#sp-litadd', el).onclick = () => { close(); openLit(null, taxaOf(s.sample)); };
   $('#sp-reg', el).onclick = () => { close(); openReg(s.reg || Object.fromEntries(['name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci'].map(k => [k, s.sample[k] || ''])), { onSaved: () => renderSpecies() }); };
   const pts = recs.filter(r => r.lat != null).map(r => [r.lat, r.lon]);
   setTimeout(() => {
@@ -177,6 +178,7 @@ export function openSpecies(key) {
   }, 30);
 }
 
+const taxaOf = x => Object.fromEntries(['name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci'].map(k => [k, x[k] || (k === 'no_ja' ? false : '')]));
 // 文献記録の欄（種のページ）
 function litSection(lit) {
   if (!lit.length) return '';
@@ -200,11 +202,12 @@ function openNoRec(s) {
     ${s.lit.some(x => x.lat != null) ? '<div id="sp-map" class="minimap"></div>' : ''}
     ${litSection(s.lit)}
     <p class="note">初めてこの種を記録すると、${s.reg ? '登録した分類が記録に自動で入り、' : ''}この種のページに記録が並びます。</p>
-    <div class="sh-foot"><button type="button" class="btn pri" id="ro-rec">この種を記録する</button><button type="button" class="btn" id="ro-edit">${s.reg ? '登録を編集' : 'この種を登録'}</button></div>`,
+    <div class="sh-foot"><button type="button" class="btn pri" id="ro-rec">この種を記録する</button><button type="button" class="btn" id="ro-edit">${s.reg ? '登録を編集' : 'この種を登録'}</button><button type="button" class="btn" id="ro-lit">文献記録を追加</button></div>`,
     { onClose: () => { if (miniMap) { miniMap.remove(); miniMap = null; } } });
   bindLit(el, close);
   const taxa = Object.fromEntries(['name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci'].map(k => [k, e[k] || '']));
   $('#ro-rec', el).onclick = () => { close(); S.fn.recordSpecies(taxa); };
+  $('#ro-lit', el).onclick = () => { close(); openLit(null, taxa); };
   $('#ro-edit', el).onclick = () => { close(); openReg(s.reg || taxa, { onSaved: () => renderSpecies() }); };
   const lp = s.lit.filter(x => x.lat != null).map(x => [x.lat, x.lon]);
   if (lp.length) setTimeout(() => {

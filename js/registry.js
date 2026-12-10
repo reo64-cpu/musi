@@ -51,6 +51,9 @@ export function openReg(entry = {}, { onSaved } = {}) {
     </div>
     <label class="f" for="g-memo">メモ</label><textarea id="g-memo" placeholder="見分け方、出現時期、寄主植物、ねらう場所など"></textarea>
     <p class="note" id="g-n"></p>
+    <h3>文献記録</h3>
+    <div id="g-lit"></div>
+    <button type="button" class="btn" id="g-litadd">${isNew ? '保存して、この種の文献記録を追加' : 'この種の文献記録を追加'}</button>
     <div class="sh-foot"><button type="button" class="btn pri" id="g-ok">保存</button>${isNew ? '' : '<button type="button" class="btn dng" id="g-del">登録を削除</button>'}</div>`, { save: '保存' });
   for (const k of [...TAXA, 'memo']) $('#g-' + k, el).value = w[k] || '';
   const nj = $('#g-name_ja', el);
@@ -58,6 +61,9 @@ export function openReg(entry = {}, { onSaved } = {}) {
     nj.disabled = !!w.no_ja; nj.placeholder = w.no_ja ? '和名なし' : '例：ルリボシカミキリ';
     const n = recsOf({ ...w, ...read() }).length;
     $('#g-n', el).textContent = n ? `この種の記録：${n}件` : 'この種の記録はまだありません（未記録）';
+    const cur = { ...w, ...read() };
+    const lit = S.lit.filter(e => (norm(cur.name_sci) && norm(e.name_sci) === norm(cur.name_sci)) || (norm(cur.name_ja) && norm(e.name_ja) === norm(cur.name_ja)));
+    $('#g-lit', el).innerHTML = lit.length ? `<ul class="plain">${lit.map(e => `<li>${esc([(e.prefecture || '') + (e.city || ''), e.locality].filter(Boolean).join(' ') || '産地なし')}　<span class="muted">${esc(e.ref || '')}</span></li>`).join('')}</ul>` : '<p class="muted">この種の文献記録はまだありません</p>';
   };
   const read = () => { const o = {}; for (const k of [...TAXA, 'memo']) o[k] = $('#g-' + k, el).value.trim(); if (w.no_ja) o.name_ja = ''; return o; };
   // 目・科・亜科は、和名と学名の片方を入れるともう片方が入る
@@ -68,7 +74,7 @@ export function openReg(entry = {}, { onSaved } = {}) {
   $('#g-noja', el).onclick = () => { w.no_ja = !w.no_ja; $('#g-noja', el).setAttribute('aria-pressed', w.no_ja); if (w.no_ja) nj.value = ''; refresh(); };
   nj.addEventListener('change', refresh); $('#g-name_sci', el).addEventListener('change', refresh);
   refresh();
-  const save = async () => {
+  const save = async (after) => {
     Object.assign(w, read());
     if (!w.name_ja && !w.name_sci) return toast('和名か学名を入れてください');
     const dup = findReg(w, w.id);
@@ -89,8 +95,11 @@ export function openReg(entry = {}, { onSaved } = {}) {
     } else toast(isNew ? '種を登録しました' : '保存しました');
     S.fn.renderList();
     onSaved && onSaved(w);
+    if (typeof after === 'function') after(w);
   };
-  $('#sh-save').onclick = save; $('#g-ok', el).onclick = save;
+  $('#sh-save').onclick = () => save(); $('#g-ok', el).onclick = () => save();
+  // 登録を保存してから、種の情報が入った文献記録の画面を開く
+  $('#g-litadd', el).onclick = () => save(e => S.fn.openLit(null, Object.fromEntries([...TAXA, 'no_ja'].map(k => [k, e[k] || (k === 'no_ja' ? false : '')]))));
   if (!isNew) $('#g-del', el).onclick = async () => {
     const v = await ask('登録を削除しますか？', '<p>記録は消えません。</p>', [{ label: 'やめる', value: false }, { label: '削除', value: true, cls: 'dng' }]);
     if (!v) return;

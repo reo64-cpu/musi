@@ -6,7 +6,7 @@ import { LAYERS, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, downloa
 import { makePhoto } from './photos.js';
 import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, speciesToCSV, litToCSV, csvToObjects } from './csv.js';
 import { applyReg } from './registry.js';
-import { renderLit, litIcon, litPopup, bindLitPopup, litOfSpecies } from './lit.js';
+import { renderLit, litIcon, litPopup, bindLitPopup, litOfSpecies, openLit, upgradeLit } from './lit.js';
 import { makeLabelPdf } from './labels.js';
 import { $, $$, esc, stamp, fmtAcc, recTitle, clean, S, live, ORDERS, familyColor, toast, ask, saveBlob, loadScript, thumbUrl, freeUrls } from './ui.js';
 import { renderSearch } from './search.js';
@@ -26,9 +26,9 @@ async function start() {
   S.plans = await db.getAll('plans');
   S.places = await db.getAll('places');
   S.species = await db.getAll('species');
-  S.lit = await db.getAll('lit');
+  S.lit = (await db.getAll('lit')).map(upgradeLit);
   if (!S.settings.pinLayers) S.settings.pinLayers = { rec: S.settings.pinShow !== 'places', lit: true, place: S.settings.pinShow !== 'records' };
-  Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav, recordSpecies });
+  Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav, recordSpecies, openLit });
   await purgeTrash();
   initMap();
   initTabs();
