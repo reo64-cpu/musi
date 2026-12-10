@@ -12,7 +12,7 @@ export const clean = r => { const o = { ...r }; Object.keys(o).forEach(k => { if
 
 // 共有の状態。fn には app.js が画面を動かす関数を入れる
 export const S = {
-  settings: null, records: [], plans: [], places: [], species: [],
+  settings: null, records: [], plans: [], places: [], species: [], lit: [], listMode: 'rec',
   map: null, layer: null, me: null, meAcc: null, pos: null, waiting: null,
   view: 'map', urls: [], filter: null, fn: {},
 };

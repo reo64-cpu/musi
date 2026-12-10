@@ -2,20 +2,20 @@
 :root {
   --bg: #ffffff; --ink: #15181d; --sub: #5b6370; --line: #dde1e7; --panel: #f3f5f8;
   --band: #16243f; --bandink: #f1f4f9; --acc: #1f7fb8; --accink: #fff;
-  --obs: #d9822b; --warn: #b3261e; --ok: #2e7d32;
+  --obs: #d9822b; --lit: #7a4fc4; --warn: #b3261e; --ok: #2e7d32;
   --tabs: 60px;
   color-scheme: light;
 }
 html[data-mode=night] {
   --bg: #11151a; --ink: #d9dee6; --sub: #8e98a6; --line: #2a313c; --panel: #181e26;
   --band: #0b1020; --bandink: #cfd6e2; --acc: #4fa8dc; --accink: #0b1020;
-  --obs: #c9874a; --warn: #ef8a80; --ok: #7cc47f;
+  --obs: #c9874a; --lit: #a98ae6; --warn: #ef8a80; --ok: #7cc47f;
   color-scheme: dark;
 }
 html[data-mode=red] {
   --bg: #000; --ink: #ff3b2f; --sub: #b0241b; --line: #4a0c08; --panel: #120302;
   --band: #000; --bandink: #ff3b2f; --acc: #ff3b2f; --accink: #000;
-  --obs: #c22a20; --warn: #ff6b5e; --ok: #ff3b2f;
+  --obs: #c22a20; --lit: #ff3b2f; --warn: #ff6b5e; --ok: #ff3b2f;
   color-scheme: dark;
 }
 * { box-sizing: border-box; min-width: 0; }
@@ -283,3 +283,13 @@ html[data-mode=red] .me-cone { background: conic-gradient(from -30deg, #ff3b2f55
 .trap.over { border-left-color: var(--warn); }
 .trap .row { margin-top: 8px; gap: 6px; }
 .msum { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+
+/* 文献記録 */
+.lpin { width: 22px; height: 22px; border-radius: 5px; background: var(--lit); border: 2px solid var(--bg); box-shadow: 0 1px 4px #0006; color: #fff; display: grid; place-items: center; font: 700 12px/1 system-ui, sans-serif; }
+.lpin.guess { border-style: dashed; opacity: .85; }
+html[data-mode=red] .lpin { background: #000 !important; color: #ff3b2f; border-color: #ff3b2f; }
+.badge.lit { border-color: var(--lit); color: var(--lit); }
+.litrow .lmark { width: 56px; height: 56px; border-radius: 8px; display: grid; place-items: center; background: var(--lit); color: #fff; font-weight: 700; font-size: 22px; }
+.legend .lp { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 3px; background: var(--lit); color: #fff; font-size: 10px; font-weight: 700; margin-right: 5px; vertical-align: -2px; }
+.legend .tp { display: inline-block; width: 12px; height: 12px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); margin-right: 6px; }
+.list-seg button { flex: 1; padding: 0 8px; white-space: nowrap; }

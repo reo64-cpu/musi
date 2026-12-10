@@ -1,10 +1,10 @@
 // オフラインで動かすためのサービスワーカー
-const VERSION = 'v3.1.0';
+const VERSION = 'v3.2.0';
 const APP = 'app-' + VERSION;
 const TILES = 'tiles-v1';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/db.js', 'js/format.js', 'js/geo.js', 'js/muni.js', 'js/tiles.js', 'js/photos.js', 'js/csv.js', 'js/labels.js', 'js/ui.js', 'js/search.js', 'js/species.js', 'js/calendar.js', 'js/rename.js', 'js/astro.js', 'js/field.js', 'js/registry.js',
+  'js/app.js', 'js/db.js', 'js/format.js', 'js/geo.js', 'js/muni.js', 'js/tiles.js', 'js/photos.js', 'js/csv.js', 'js/labels.js', 'js/ui.js', 'js/search.js', 'js/species.js', 'js/calendar.js', 'js/rename.js', 'js/astro.js', 'js/field.js', 'js/registry.js', 'js/lit.js',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/pdf-lib.min.js', 'vendor/fontkit.umd.min.js', 'vendor/jszip.min.js',
   'fonts/NotoSansJP-Regular.ttf', 'fonts/NotoSerif-Italic.ttf',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',

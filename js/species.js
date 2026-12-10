@@ -4,6 +4,7 @@ import { TILE_URL, ATTRIBUTION } from './tiles.js';
 import { $, $$, esc, S, live, speciesKey, recordRow, fillThumbs, freeUrls, openSheet, familyColor } from './ui.js';
 import { openRename } from './rename.js';
 import { findReg, openReg } from './registry.js';
+import { litOfSpecies, openLit, litTitle } from './lit.js';
 
 let q = '';
 let show = 'all'; // all | rec | reg（未記録）
@@ -40,6 +41,22 @@ export function speciesList() {
       order: e.order_ja || e.order_sci || '', order_sci: e.order_sci, family: e.family_ja || e.family_sci || '', family_sci: e.family_sci,
       subfamily: e.subfamily_ja || e.subfamily_sci || '', subfamily_sci: e.subfamily_sci, sample: e, n: 0, ind: 0 });
   }
+  // 文献記録をつなげる。文献にしかない種も一覧に出す
+  const usedLit = new Set();
+  for (const s of out) { s.lit = litOfSpecies(s); s.lit.forEach(e => usedLit.add(e.id)); }
+  const rest = new Map();
+  for (const e of S.lit) {
+    if (usedLit.has(e.id) || (!e.name_ja && !e.name_sci)) continue;
+    const k = 'lit:' + speciesKey(e);
+    if (!rest.has(k)) rest.set(k, []);
+    rest.get(k).push(e);
+  }
+  for (const [k, list] of rest) {
+    const e = list[list.length - 1];
+    out.push({ key: k, recs: [], lit: list, reg: null, name_ja: e.name_ja, name_sci: e.name_sci,
+      order: e.order_ja || e.order_sci || '', order_sci: e.order_sci, family: e.family_ja || e.family_sci || '', family_sci: e.family_sci,
+      subfamily: e.subfamily_ja || e.subfamily_sci || '', subfamily_sci: e.subfamily_sci, sample: e, n: 0, ind: 0 });
+  }
   return out;
 }
 
@@ -73,7 +90,7 @@ function tree() {
     if (s.order !== o) { o = s.order; f = sf = null; html += `<h2 class="tx-o">${esc(o || '目が未入力')}${s.order_sci && s.order !== s.order_sci ? ` <small>${esc(s.order_sci)}</small>` : ''}</h2>`; }
     if (s.family !== f) { f = s.family; sf = null; html += `<h3 class="tx-f"><i class="dot" style="background:${familyColor(s.sample)}"></i>${esc(f || '科が未入力')}${s.family_sci && s.family !== s.family_sci ? ` <small>${esc(s.family_sci)}</small>` : ''}</h3>`; }
     if (s.subfamily !== sf) { sf = s.subfamily; if (sf) html += `<div class="tx-s">${esc(sf)}${s.subfamily_sci && sf !== s.subfamily_sci ? ` <small>${esc(s.subfamily_sci)}</small>` : ''}</div>`; }
-    html += `<button type="button" class="sp-row" data-k="${esc(s.key)}"><span><b>${s.name_ja ? esc(s.name_ja) : '<span class="muted">和名なし</span>'}</b> <i>${esc(s.name_sci || '')}</i></span>${s.n ? `<span class="muted">${s.n}件・${s.ind}個体</span>` : '<span class="badge wait2">未記録</span>'}</button>`;
+    html += `<button type="button" class="sp-row" data-k="${esc(s.key)}"><span><b>${s.name_ja ? esc(s.name_ja) : '<span class="muted">和名なし</span>'}</b> <i>${esc(s.name_sci || '')}</i></span>${s.n ? `<span class="muted">${s.n}件・${s.ind}個体${s.lit.length ? `<br><span class="badge lit">文献${s.lit.length}</span>` : ''}</span>` : s.lit.length ? `<span class="badge lit">文献のみ ${s.lit.length}</span>` : '<span class="badge wait2">未記録</span>'}</button>`;
   }
   $('#sp-tree').innerHTML = html;
   $$('.sp-row').forEach(b => b.onclick = () => openSpecies(b.dataset.k));
@@ -90,7 +107,7 @@ function monthBars(recs) {
 export function openSpecies(key) {
   const s = speciesList().find(x => x.key === key);
   if (!s) return;
-  if (!s.n) return openRegOnly(s.reg);
+  if (!s.n) return openNoRec(s);
   const recs = s.recs.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const places = new Map();
   for (const r of recs) { const k = r.locality || `${r.prefecture}${r.city}` || coordText(r.lat, r.lon); places.set(k, (places.get(k) || 0) + 1); }
@@ -103,11 +120,13 @@ export function openSpecies(key) {
     <h3>月ごとの個体数</h3>${monthBars(recs)}
     <h3>記録した場所</h3><div id="sp-map" class="minimap"></div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="sp-onmap">大きな地図で見る</button><button type="button" class="btn sm" id="sp-rename">学名を一括で書き換える</button><button type="button" class="btn sm" id="sp-reg">${s.reg ? '登録した情報を編集' : 'この種の情報を登録'}</button></div>
-    <h3>記録の一覧</h3><ul class="rlist" id="sp-list" style="padding:0"></ul>`, { onClose: () => { if (miniMap) { miniMap.remove(); miniMap = null; } } });
+    <h3>記録の一覧</h3><ul class="rlist" id="sp-list" style="padding:0"></ul>
+    ${litSection(s.lit)}`, { onClose: () => { if (miniMap) { miniMap.remove(); miniMap = null; } } });
   const ul = $('#sp-list', el);
   ul.innerHTML = recs.map(r => recordRow({ ...r, _dateText: romanDate(r.date) })).join('');
   $$('li[data-id]', ul).forEach(li => li.onclick = () => { close(); S.fn.openRecord(S.records.find(r => r.id === li.dataset.id), false); });
   fillThumbs(ul);
+  bindLit(el, close);
   $('#sp-onmap', el).onclick = () => { close(); S.fn.focusRecords(recs, `${s.name_ja || s.name_sci}の記録`); };
   $('#sp-rename', el).onclick = () => { close(); openRename(s.name_sci); };
   $('#sp-reg', el).onclick = () => { close(); openReg(s.reg || Object.fromEntries(['name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci'].map(k => [k, s.sample[k] || ''])), { onSaved: () => renderSpecies() }); };
@@ -117,21 +136,49 @@ export function openSpecies(key) {
     L.tileLayer(TILE_URL, { maxZoom: 18, crossOrigin: true, attribution: ATTRIBUTION }).addTo(miniMap);
     miniMap.attributionControl.setPrefix(false);
     pts.forEach(p => L.circleMarker(p, { radius: 7, color: '#fff', weight: 2, fillColor: '#1f7fb8', fillOpacity: 1 }).addTo(miniMap));
+    const lp = s.lit.filter(e => e.lat != null).map(e => [e.lat, e.lon]);
+    lp.forEach(p => L.marker(p, { icon: L.divIcon({ className: '', html: '<div class="lpin" style="width:16px;height:16px;font-size:9px">文</div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(miniMap));
+    pts.push(...lp);
     if (pts.length) miniMap.fitBounds(pts, { padding: [24, 24], maxZoom: 13 }); else miniMap.setView([36.2, 138.2], 5);
   }, 30);
 }
 
-// 登録だけの種（まだ記録がない）
-function openRegOnly(e) {
-  const { el, close } = openSheet(e.name_ja || e.name_sci, `
-    <p class="sp-sci"><i>${esc(e.name_sci || '')}</i>${e.no_ja ? ' <span class="badge wait2">和名なし</span>' : ''}</p>
-    <p class="muted">${esc([e.order_ja || e.order_sci, e.family_ja || e.family_sci, e.subfamily_ja || e.subfamily_sci].filter(Boolean).join(' / '))}</p>
-    <p><span class="badge wait2">未記録</span>　まだ記録がありません。記録の数には入りません。</p>
-    ${e.memo ? `<div class="card" style="white-space:pre-wrap">${esc(e.memo)}</div>` : ''}
-    <p class="note">初めてこの種を記録すると、登録した分類が記録に自動で入り、この種のページに記録が並びます。</p>
-    <div class="sh-foot"><button type="button" class="btn pri" id="ro-rec">この種を記録する</button><button type="button" class="btn" id="ro-edit">編集</button></div>`);
-  $('#ro-rec', el).onclick = () => { close(); S.fn.recordSpecies(e); };
-  $('#ro-edit', el).onclick = () => { close(); openReg(e, { onSaved: () => renderSpecies() }); };
+// 文献記録の欄（種のページ）
+function litSection(lit) {
+  if (!lit.length) return '';
+  return `<h3>文献記録（${lit.length}件）</h3><ul class="rlist" style="padding:0">${lit.map(e => `<li data-lid="${esc(e.id)}" class="litrow"><span class="lmark">文</span><div>
+    <div class="meta">${esc([(e.prefecture || '') + (e.city || ''), e.locality].filter(Boolean).join(' '))}${e.date_text ? `　${esc(e.date_text)}` : ''}</div>
+    <div class="meta">${esc(e.ref || '')}</div></div><div>${e.lat == null ? '<span class="badge wait">位置なし</span>' : ''}</div></li>`).join('')}</ul>`;
+}
+function bindLit(el, close) {
+  $$('li[data-lid]', el).forEach(li => li.onclick = () => { close(); openLit(S.lit.find(e => e.id === li.dataset.lid)); });
+}
+
+// まだ自分の記録がない種（登録だけ、または文献記録だけ）
+function openNoRec(s) {
+  const e = s.reg || s.sample;
+  const { el, close } = openSheet(s.name_ja || s.name_sci, `
+    <p class="sp-sci"><i>${esc(s.name_sci || '')}</i>${e.no_ja ? ' <span class="badge wait2">和名なし</span>' : ''}</p>
+    <p class="muted">${esc([s.order, s.family, s.subfamily].filter(Boolean).join(' / '))}</p>
+    <p>${s.lit.length ? `<span class="badge lit">文献のみ</span>　自分の記録はまだありません。` : '<span class="badge wait2">未記録</span>　まだ記録がありません。記録の数には入りません。'}</p>
+    ${s.reg && s.reg.memo ? `<div class="card" style="white-space:pre-wrap">${esc(s.reg.memo)}</div>` : ''}
+    ${s.lit.some(x => x.lat != null) ? '<div id="sp-map" class="minimap"></div>' : ''}
+    ${litSection(s.lit)}
+    <p class="note">初めてこの種を記録すると、${s.reg ? '登録した分類が記録に自動で入り、' : ''}この種のページに記録が並びます。</p>
+    <div class="sh-foot"><button type="button" class="btn pri" id="ro-rec">この種を記録する</button><button type="button" class="btn" id="ro-edit">${s.reg ? '登録を編集' : 'この種を登録'}</button></div>`,
+    { onClose: () => { if (miniMap) { miniMap.remove(); miniMap = null; } } });
+  bindLit(el, close);
+  const taxa = Object.fromEntries(['name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci'].map(k => [k, e[k] || '']));
+  $('#ro-rec', el).onclick = () => { close(); S.fn.recordSpecies(taxa); };
+  $('#ro-edit', el).onclick = () => { close(); openReg(s.reg || taxa, { onSaved: () => renderSpecies() }); };
+  const lp = s.lit.filter(x => x.lat != null).map(x => [x.lat, x.lon]);
+  if (lp.length) setTimeout(() => {
+    miniMap = L.map($('#sp-map', el), { zoomControl: false, attributionControl: true });
+    L.tileLayer(TILE_URL, { maxZoom: 18, crossOrigin: true, attribution: ATTRIBUTION }).addTo(miniMap);
+    miniMap.attributionControl.setPrefix(false);
+    lp.forEach(p => L.marker(p, { icon: L.divIcon({ className: '', html: '<div class="lpin" style="width:16px;height:16px;font-size:9px">文</div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(miniMap));
+    miniMap.fitBounds(lp, { padding: [24, 24], maxZoom: 12 });
+  }, 30);
 }
 
 // 年ごとの集計

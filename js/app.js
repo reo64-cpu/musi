@@ -4,8 +4,9 @@ import { romanDate, labelDate, coordText, genusOf, specimenNo, parseSpecimenNo, 
 import { fillRecord } from './geo.js';
 import { LAYERS, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, download, removeArea, cachedTileCount } from './tiles.js';
 import { makePhoto } from './photos.js';
-import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, speciesToCSV, csvToObjects } from './csv.js';
+import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, speciesToCSV, litToCSV, csvToObjects } from './csv.js';
 import { applyReg } from './registry.js';
+import { renderLit, litIcon, litPopup, bindLitPopup, litOfSpecies } from './lit.js';
 import { makeLabelPdf } from './labels.js';
 import { $, $$, esc, stamp, fmtAcc, recTitle, clean, S, live, ORDERS, familyColor, toast, ask, saveBlob, loadScript, thumbUrl, freeUrls } from './ui.js';
 import { renderSearch } from './search.js';
@@ -25,6 +26,8 @@ async function start() {
   S.plans = await db.getAll('plans');
   S.places = await db.getAll('places');
   S.species = await db.getAll('species');
+  S.lit = await db.getAll('lit');
+  if (!S.settings.pinLayers) S.settings.pinLayers = { rec: S.settings.pinShow !== 'places', lit: true, place: S.settings.pinShow !== 'records' };
   Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav, recordSpecies });
   await purgeTrash();
   initMap();
@@ -106,23 +109,29 @@ function pinOptions() {
   const st = S.settings;
   const seg = (name, list, cur) => `<div class="seg" data-g="${name}" style="margin:6px 0 14px">${list.map(([v, n]) => `<button type="button" data-v="${v}" aria-pressed="${cur === v}">${n}</button>`).join('')}</div>`;
   ask('地図の表示', `<b>地図の種類</b>${seg('type', Object.entries(LAYERS).map(([k, v]) => [k, v.name]), st.mapType || 'std')}
-    <b>ピンの表示</b>${seg('show', [['both', '両方'], ['records', '記録だけ'], ['places', '候補地だけ']], st.pinShow)}
+    <b>表示するピン</b><div class="row" id="pin-layers" style="margin:6px 0 14px">${[['rec', '自分の記録'], ['lit', '文献記録'], ['place', '候補地']].map(([v, n]) => `<button type="button" class="chip" data-l="${v}" aria-pressed="${!!st.pinLayers[v]}">${n}</button>`).join('')}</div>
     <b>ピンの色分け</b>${seg('color', [['type', '採集・観察'], ['family', '科']], st.pinColor)}<div id="pin-legend"></div>`, [{ label: '閉じる', value: 0, cls: 'pri' }]);
   const legend = () => { $('#pin-legend').innerHTML = pinLegend(); };
   $$('#dlg-b .seg').forEach(g => $$('button', g).forEach(b => b.onclick = () => {
     if (g.dataset.g === 'type') setMapType(b.dataset.v);
-    else if (g.dataset.g === 'show') st.pinShow = b.dataset.v; else st.pinColor = b.dataset.v;
+    else st.pinColor = b.dataset.v;
     $$('button', g).forEach(x => x.setAttribute('aria-pressed', x === b));
     saveSettings(); renderMarkers(); legend();
   }));
+  $$('#pin-layers .chip').forEach(b => b.onclick = () => {
+    st.pinLayers[b.dataset.l] = !st.pinLayers[b.dataset.l]; b.setAttribute('aria-pressed', st.pinLayers[b.dataset.l]);
+    saveSettings(); renderMarkers();
+  });
   legend();
 }
 function pinLegend() {
   const st = S.settings;
-  if (st.pinColor === 'type') return `<div class="legend"><span><i style="background:var(--acc)"></i>採集</span><span><i style="background:var(--obs)"></i>観察</span><span>☆ 候補地</span></div>`;
+  const shapes = `<div class="legend"><span><i class="tp" style="background:var(--sub)"></i>自分の記録（しずく形）</span><span><b class="lp">文</b>文献記録（四角）</span><span>☆ 候補地</span></div>`;
+  if (st.pinColor === 'type') return `<div class="legend"><span><i class="tp" style="background:var(--acc)"></i>採集</span><span><i class="tp" style="background:var(--obs)"></i>観察</span><span><b class="lp">文</b>文献記録</span><span>☆ 候補地</span></div><p class="muted">点線の四角は、位置を地名から推定した文献記録です</p>`;
   const fams = new Map();
   for (const r of live()) { const k = (r.family_sci || r.family_ja || '').trim(); if (!fams.has(k)) fams.set(k, r); }
-  return `<div class="legend">${[...fams.entries()].map(([k, r]) => `<span><i style="background:${familyColor(r)}"></i>${esc(k ? (r.family_ja || r.family_sci) : '科なし')}</span>`).join('')}</div><p class="muted">色は設定画面で変えられます</p>`;
+  for (const r of S.lit) { const k = (r.family_sci || r.family_ja || '').trim(); if (!fams.has(k)) fams.set(k, r); }
+  return shapes + `<div class="legend">${[...fams.entries()].map(([k, r]) => `<span><i style="background:${familyColor(r)}"></i>${esc(k ? (r.family_ja || r.family_sci) : '科なし')}</span>`).join('')}</div><p class="muted">色は設定画面で変えられます</p>`;
 }
 
 function pinIcon(r, dx) {
@@ -137,7 +146,8 @@ function renderMarkers() {
   const fb = $('#filterBar');
   if (S.filter) { fb.hidden = false; $('span', fb).textContent = `${S.filter.label}（${S.filter.ids.size}件）を表示中`; }
   else fb.hidden = true;
-  if (st.pinShow !== 'places') {
+  const PL = st.pinLayers || { rec: true, lit: true, place: true };
+  if (PL.rec || S.filter) {
     // 同じ座標のピンは横に並べる
     const groups = new Map();
     for (const r of live()) {
@@ -161,7 +171,23 @@ function renderMarkers() {
       });
     }
   }
-  if (st.pinShow !== 'records' && !S.filter) {
+  // 文献記録（四角いピン）
+  if (PL.lit || (S.filter && S.filter.lit)) {
+    const groups = new Map();
+    for (const e of S.lit) {
+      if (e.lat == null || e.lon == null) continue;
+      if (S.filter && !S.filter.ids.has(e.id)) continue;
+      const k = `${e.lat.toFixed(5)},${e.lon.toFixed(5)}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(e);
+    }
+    for (const list of groups.values()) list.forEach((e, i) => {
+      const mk = L.marker([e.lat, e.lon], { icon: litIcon(e, i * 16), title: '文献：' + (e.name_ja || e.name_sci), zIndexOffset: -100 }).addTo(S.layer);
+      mk.bindPopup(() => litPopup(e), { maxWidth: 300 });
+      mk.on('popupopen', ev => bindLitPopup(ev.popup.getElement(), e));
+    });
+  }
+  if (PL.place && !S.filter) {
     for (const p of S.places) {
       const icon = L.divIcon({ className: '', html: '<div class="star">★</div>', iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12] });
       const mk = L.marker([p.lat, p.lon], { icon, title: p.name }).addTo(S.layer);
@@ -179,13 +205,14 @@ function renderMarkers() {
 function popupHtml(r) {
   return `<div class="pop"><div class="noimg"></div><div><b>${esc(recTitle(r))}</b>${r.name_sci ? `<i>${esc(r.name_sci)}</i>` : ''}
   <div>${esc(romanDate(r.date))}　${esc(r.record_type)}</div><div>${esc(r.locality || '')}</div>
+  ${(() => { const n = (r.name_ja || r.name_sci) ? litOfSpecies(r).length : 0; return n ? `<div class="muted" style="font-size:13px">文献記録：この種 ${n}件</div>` : ''; })()}
   <div class="coord">${esc(coordText(r.lat, r.lon))} ${esc(fmtAcc(r.gps_accuracy_m))}</div>
   <div class="row" style="gap:6px;margin-top:4px"><button type="button" class="btn sm" data-open>開く</button><button type="button" class="btn sm" data-nav>案内</button></div></div></div>`;
 }
 
 // 検索結果などを地図に絞って表示
 function focusRecords(list, label) {
-  S.filter = { ids: new Set(list.map(r => r.id)), label };
+  S.filter = { ids: new Set(list.map(r => r.id)), label, lit: list.some(r => r.id && r.id[0] === 'L' && S.lit.includes(r)) };
   show('map');
   renderMarkers();
   const pts = list.filter(r => r.lat != null).map(r => [r.lat, r.lon]);
@@ -758,6 +785,7 @@ async function saveArea(name, bbox, zmax, type = 'std') {
 // ---------- 画面の切り替え ----------
 function initTabs() {
   $$('.tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
+  $$('#listSeg button').forEach(b => b.onclick = () => { S.listMode = b.dataset.m; renderList(); });
   $('#filterBar button').onclick = () => { S.filter = null; renderMarkers(); };
 }
 function show(v) {
@@ -771,7 +799,12 @@ function show(v) {
 }
 // 一覧・種・予定の画面を、記録が変わったときに描き直す
 function renderList() {
-  if (S.view === 'list') renderSearch();
+  if (S.view === 'list') {
+    const lit = S.listMode === 'lit';
+    $('#search').hidden = lit; $('#list').hidden = lit; $('#lit').hidden = !lit;
+    $$('#listSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.listMode));
+    if (lit) renderLit(); else renderSearch();
+  }
   if (S.view === 'sp') renderSpecies();
   if (S.view === 'cal') renderCalendar();
 }
@@ -877,6 +910,7 @@ async function exportZip() {
   zip.file('plans.csv', plansToCSV(S.plans));
   zip.file('places.csv', placesToCSV(S.places));
   zip.file('species.csv', speciesToCSV(S.species));
+  zip.file('lit.csv', litToCSV(S.lit));
   const s = { ...S.settings }; delete s.mode;
   zip.file('settings.json', JSON.stringify({ app: 'collect-log', version: 1, settings: s }, null, 1));
   for (const r of recs) {
@@ -902,7 +936,7 @@ async function importZip(file) {
     if (!csv) return toast('このzipには records.csv がありません');
     const sj = zip.file('settings.json');
     if (sj) mergeSettings(JSON.parse(await sj.async('string')).settings || {});
-    for (const [file, store] of [['plans.csv', 'plans'], ['places.csv', 'places'], ['species.csv', 'species']]) {
+    for (const [file, store] of [['plans.csv', 'plans'], ['places.csv', 'places'], ['species.csv', 'species'], ['lit.csv', 'lit']]) {
       const f = zip.file(file);
       if (f) await importSimple(await f.async('string'), store);
     }
