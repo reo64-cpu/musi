@@ -1,0 +1,40 @@
+// オフラインで動かすためのサービスワーカー
+const VERSION = 'v1.0.0';
+const APP = 'app-' + VERSION;
+const TILES = 'tiles-v1';
+const FILES = [
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  'js/app.js', 'js/db.js', 'js/format.js', 'js/geo.js', 'js/muni.js', 'js/tiles.js', 'js/photos.js', 'js/csv.js', 'js/labels.js',
+  'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/pdf-lib.min.js', 'vendor/fontkit.umd.min.js', 'vendor/jszip.min.js',
+  'fonts/NotoSansJP-Regular.ttf', 'fonts/NotoSerif-Italic.ttf',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(APP).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('app-') && k !== APP).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET') return;
+  // 地図タイル：保存済みならそれを使い、なければ取得して保存
+  if (u.hostname === 'cyberjapandata.gsi.go.jp') {
+    e.respondWith(caches.open(TILES).then(async c => {
+      const hit = await c.match(e.request.url);
+      if (hit) return hit;
+      try {
+        const r = await fetch(e.request);
+        if (r.ok && r.type !== 'opaque') c.put(e.request.url, r.clone());
+        return r;
+      } catch { return new Response('', { status: 504 }); }
+    }));
+    return;
+  }
+  // 地名・標高の問い合わせはネットワークのみ
+  if (u.origin !== self.location.origin) return;
+  // アプリ本体：保存済みを優先
+  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request)));
+});

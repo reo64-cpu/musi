@@ -1,0 +1,22 @@
+// 表記の確認: node tools/test-format.mjs
+import assert from 'node:assert/strict';
+import { romanDate, romanRange, coordText, genusOf, specimenNo, parseSpecimenNo, defaultRecordDate, labelDate } from '../js/format.js';
+assert.equal(romanDate('2026-07-18'), '2026.VII.18');
+assert.equal(romanDate('2026-12-01'), '2026.XII.1');
+assert.equal(romanRange('2026-07-10', '2026-07-17'), '2026.VII.10–VII.17');
+assert.equal(romanRange('2026-12-28', '2027-01-05'), '2026.XII.28–2027.I.5');
+assert.equal(romanRange('2026-07-10', ''), '2026.VII.10');
+assert.equal(labelDate({ method: 'FIT', trap_set_date: '2026-07-10', trap_collect_date: '2026-07-17', date: '2026-07-17' }), '2026.VII.10–VII.17');
+assert.equal(labelDate({ method: '灯火', date: '2026-07-17' }), '2026.VII.17');
+assert.equal(coordText(35.62512, 139.24371), '35.6251N 139.2437E');
+assert.equal(genusOf('Rosalia batesi'), 'Rosalia');
+assert.equal(genusOf('rosalia'), '');
+assert.equal(specimenNo(0), 'AA-0001');
+assert.equal(specimenNo(9998), 'AA-9999');
+assert.equal(specimenNo(9999), 'AB-0001');
+assert.equal(specimenNo(9999 * 26), 'BA-0001');
+for (const n of [0, 5, 9998, 9999, 123456]) assert.equal(parseSpecimenNo(specimenNo(n)), n);
+assert.equal(defaultRecordDate('灯火', new Date(2026, 6, 19, 1, 30)), '2026-07-18');
+assert.equal(defaultRecordDate('灯火', new Date(2026, 6, 18, 21, 0)), '2026-07-18');
+assert.equal(defaultRecordDate('ルッキング', new Date(2026, 6, 19, 1, 30)), '2026-07-19');
+console.log('format: all ok');

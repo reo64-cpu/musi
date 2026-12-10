@@ -1,0 +1,108 @@
+// 表記まわりの共通関数（ブラウザとNodeの両方で使う）
+
+export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+// "2026-07-18" → {y,m,d}
+export function parseDate(s) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s || '');
+  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+}
+
+// "2026-07-18" → "2026.VII.18"
+export function romanDate(s) {
+  const p = parseDate(s);
+  return p ? `${p.y}.${ROMAN[p.m - 1]}.${p.d}` : '';
+}
+
+// 期間 "2026.VII.10–VII.17"、年をまたぐと "2026.XII.28–2027.I.5"
+export function romanRange(a, b) {
+  const p = parseDate(a), q = parseDate(b);
+  if (!p) return romanDate(b);
+  if (!q || a === b) return romanDate(a);
+  const tail = p.y === q.y ? `${ROMAN[q.m - 1]}.${q.d}` : romanDate(b);
+  return `${romanDate(a)}–${tail}`;
+}
+
+export const TRAP_METHODS = ['FIT', 'ベイトトラップ'];
+export const isTrap = r => TRAP_METHODS.includes(r.method);
+
+// ラベルに載せる日付
+export function labelDate(r) {
+  if (isTrap(r) && r.trap_set_date) return romanRange(r.trap_set_date, r.trap_collect_date || '');
+  return romanDate(r.date);
+}
+
+// 座標の十進表記 "35.6251N 139.2437E"
+export function coordText(lat, lon) {
+  if (lat == null || lon == null || lat === '' || lon === '') return '';
+  const la = Number(lat), lo = Number(lon);
+  return `${Math.abs(la).toFixed(4)}${la >= 0 ? 'N' : 'S'} ${Math.abs(lo).toFixed(4)}${lo >= 0 ? 'E' : 'W'}`;
+}
+
+// 学名の最初の単語＝属
+export function genusOf(sci) {
+  const w = String(sci || '').trim().split(/\s+/)[0] || '';
+  return /^[A-Z][a-z-]+$/.test(w) ? w : '';
+}
+
+// 個体番号 AA-0001 … AA-9999 → AB-0001
+export function specimenNo(n) {
+  // n は 0 から始まる通し番号
+  const block = Math.floor(n / 9999), num = (n % 9999) + 1;
+  const a = String.fromCharCode(65 + Math.floor(block / 26) % 26);
+  const b = String.fromCharCode(65 + block % 26);
+  return `${a}${b}-${String(num).padStart(4, '0')}`;
+}
+export function parseSpecimenNo(s) {
+  const m = /^([A-Z])([A-Z])-(\d{4})$/.exec(s || '');
+  if (!m) return null;
+  const block = (m[1].charCodeAt(0) - 65) * 26 + (m[2].charCodeAt(0) - 65);
+  return block * 9999 + (+m[3] - 1);
+}
+
+// データラベルの行（地点名は折り返し前の1行）
+export function dataLabelLines(r) {
+  const coord = coordText(r.lat, r.lon);
+  const elev = r.elevation_m !== '' && r.elevation_m != null ? `${Math.round(r.elevation_m)}m` : '';
+  return [
+    `${r.prefecture || ''}${r.city || ''}`,
+    r.locality || '',
+    [coord, elev].filter(Boolean).join(' '),
+    labelDate(r),
+    r.recorder || '',
+  ];
+}
+
+// 同定ラベルの行。italic=true の行は学名
+export function idLabelLines(r, no) {
+  const L = [];
+  if (r.name_ja) L.push({ t: r.name_ja });
+  if (r.name_sci) L.push({ t: r.name_sci, italic: true });
+  if (r.sex && r.sex !== '不明') L.push({ t: r.sex });
+  if (r.identifier || r.id_year) L.push({ t: `同定：${[r.identifier, r.id_year].filter(Boolean).join(' ')}` });
+  if (no) L.push({ t: no });
+  return L;
+}
+
+// 今日の日付（ローカル）"YYYY-MM-DD"
+export function today(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function nowTime(d = new Date()) {
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+// 灯火で0〜6時なら前日（夜をまたぐ採集は始めた日）
+export function defaultRecordDate(method, d = new Date()) {
+  if (method === '灯火' && d.getHours() < 6) {
+    const p = new Date(d); p.setDate(p.getDate() - 1); return today(p);
+  }
+  return today(d);
+}
+
+// 2点間の距離（m）
+export function distance(a, b) {
+  const R = 6371000, toR = x => x * Math.PI / 180;
+  const dLat = toR(b.lat - a.lat), dLon = toR(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}

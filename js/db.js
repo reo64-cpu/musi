@@ -1,0 +1,70 @@
+// 端末内の保存（IndexedDB）
+import { DEFAULT_PRESETS } from './labels.js';
+
+const DB_NAME = 'collect-log';
+let dbp;
+
+function open() {
+  if (dbp) return dbp;
+  dbp = new Promise((res, rej) => {
+    const q = indexedDB.open(DB_NAME, 1);
+    q.onupgradeneeded = () => {
+      const db = q.result;
+      if (!db.objectStoreNames.contains('records')) db.createObjectStore('records', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+    };
+    q.onsuccess = () => res(q.result);
+    q.onerror = () => rej(q.error);
+  });
+  return dbp;
+}
+
+function tx(store, mode, fn) {
+  return open().then(db => new Promise((res, rej) => {
+    const t = db.transaction(store, mode);
+    const s = t.objectStore(store);
+    let out;
+    Promise.resolve(fn(s)).then(v => { out = v; });
+    t.oncomplete = () => res(out);
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error);
+  }));
+}
+const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+
+export const getAll = store => tx(store, 'readonly', s => req(s.getAll()));
+export const get = (store, key) => tx(store, 'readonly', s => req(s.get(key)));
+export const put = (store, val) => tx(store, 'readwrite', s => req(s.put(val)));
+export const del = (store, key) => tx(store, 'readwrite', s => req(s.delete(key)));
+export const putMany = (store, vals) => tx(store, 'readwrite', s => Promise.all(vals.map(v => req(s.put(v)))));
+export const delMany = (store, keys) => tx(store, 'readwrite', s => Promise.all(keys.map(k => req(s.delete(k)))));
+
+// 設定
+export const DEFAULT_SETTINGS = {
+  recorders: ['桐澤怜央奈'],
+  methods: ['灯火', 'スウィーピング', 'ビーティング', 'ルッキング', 'ベイトトラップ', 'FIT'],
+  presets: DEFAULT_PRESETS,
+  presetId: 'm',
+  labelBorder: true,
+  nextSpecimen: 0,      // 次に振る個体番号（0 → AA-0001）
+  gpsWarn: 30,          // この精度(m)より悪いと知らせる
+  backupDays: 14,
+  lastBackup: null,
+  mode: 'normal',       // normal / night / red
+  overviewSaved: false,
+  persistAsked: false,
+};
+export async function getSettings() {
+  const m = await get('meta', 'settings');
+  return { ...DEFAULT_SETTINGS, ...(m ? m.value : {}) };
+}
+export const saveSettings = v => put('meta', { key: 'settings', value: v });
+
+// 保存した地図の範囲
+export async function getAreas() { const m = await get('meta', 'areas'); return m ? m.value : []; }
+export const saveAreas = v => put('meta', { key: 'areas', value: v });
+
+export function newId(prefix = 'R') {
+  return prefix + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+}

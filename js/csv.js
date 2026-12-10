@@ -1,0 +1,80 @@
+// CSV と zip（CSV＋写真）の書き出し・読み込み
+import { genusOf } from './format.js';
+
+export const COLUMNS = [
+  'id', 'record_type', 'date', 'time', 'recorder',
+  'name_ja', 'name_sci', 'genus', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci',
+  'unidentified', 'sex', 'count', 'label_count', 'specimen_nos', 'identifier', 'id_year',
+  'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'prefecture', 'city', 'locality',
+  'method', 'method_other', 'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes', 'label_printed',
+  'photo_1', 'photo_2', 'photo_3', 'photo_4', 'photo_5', 'photo_6', 'photo_7', 'photo_8', 'photo_9', 'photo_10',
+  'photo_main', 'photo_hq', 'place_manual', 'elev_manual', 'geo_pending',
+  'created_at', 'updated_at', 'deleted_at',
+];
+const BOOL = ['unidentified', 'label_printed', 'place_manual', 'elev_manual', 'geo_pending'];
+const NUM = ['count', 'label_count', 'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'photo_main'];
+
+export const photoName = (rid, i) => `${rid}_${i + 1}.jpg`;
+
+function cell(v) {
+  if (v == null) return '';
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function recordToRow(r) {
+  const o = { ...r, genus: genusOf(r.name_sci), specimen_nos: (r.specimen_nos || []).join(';') };
+  (r.photos || []).forEach((p, i) => { o[`photo_${i + 1}`] = photoName(r.id, i); });
+  o.photo_main = (r.photos || []).length ? (r.photo_main || 0) + 1 : '';
+  o.photo_hq = (r.photos || []).map(p => p.hq ? 1 : 0).join(';');
+  BOOL.forEach(k => { o[k] = r[k] ? 1 : 0; });
+  return COLUMNS.map(k => cell(o[k]));
+}
+
+export function toCSV(records) {
+  const lines = [COLUMNS.join(','), ...records.map(r => recordToRow(r).join(','))];
+  return '﻿' + lines.join('\r\n') + '\r\n';
+}
+
+export function parseCSV(text) {
+  text = text.replace(/^﻿/, '');
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); rows.push(row); row = []; f = '';
+    } else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x !== ''));
+}
+
+// CSVの1行 → 記録（写真は photoFiles に名前だけ返す）
+export function rowToRecord(head, cols) {
+  const o = {};
+  head.forEach((h, i) => { o[h.trim()] = cols[i] ?? ''; });
+  const r = {};
+  for (const k of COLUMNS) {
+    if (/^photo_\d+$/.test(k) || ['genus', 'photo_main', 'photo_hq', 'specimen_nos'].includes(k)) continue;
+    let v = o[k] ?? '';
+    if (BOOL.includes(k)) v = v === '1' || v === 'true';
+    else if (NUM.includes(k)) v = v === '' ? null : Number(v);
+    r[k] = v;
+  }
+  if (!r.id) return null;
+  if (r.record_type !== '観察') r.record_type = '採集';
+  r.count = r.count || 1; r.label_count = r.label_count || r.count;
+  r.specimen_nos = (o.specimen_nos || '').split(';').map(s => s.trim()).filter(Boolean);
+  r.deleted_at = r.deleted_at || null;
+  const hq = (o.photo_hq || '').split(';');
+  const files = [];
+  for (let i = 1; i <= 10; i++) if (o[`photo_${i}`]) files.push({ name: o[`photo_${i}`], hq: hq[files.length] === '1' });
+  r.photo_main = o.photo_main ? Math.max(0, Number(o.photo_main) - 1) : 0;
+  return { record: r, files };
+}
