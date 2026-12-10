@@ -1,10 +1,10 @@
 // 種ごとのまとめ（自分の目録）と、年ごとの集計
-import { romanDate, coordText } from './format.js';
+import { romanDate, coordText, litMonths } from './format.js';
 import { TILE_URL, ATTRIBUTION } from './tiles.js';
 import { $, $$, esc, S, live, speciesKey, recordRow, fillThumbs, freeUrls, openSheet, familyColor } from './ui.js';
 import { openRename } from './rename.js';
 import { findReg, openReg } from './registry.js';
-import { litOfSpecies, openLit, litTitle } from './lit.js';
+import { litOfSpecies, openLit, litTitle, litWhen } from './lit.js';
 
 let q = '';
 let show = 'all'; // all | rec | reg（未記録）
@@ -96,12 +96,45 @@ function tree() {
   $$('.sp-row').forEach(b => b.onclick = () => openSpecies(b.dataset.k));
 }
 
-// 月ごとの個体数グラフ（HTMLの棒）
-function monthBars(recs) {
-  const m = Array(12).fill(0);
-  for (const r of recs) { const mo = Number((r.date || '').slice(5, 7)); if (mo) m[mo - 1] += Number(r.count) || 1; }
-  const mx = Math.max(...m, 1);
-  return `<div class="mbars" role="img" aria-label="月ごとの個体数">${m.map((v, i) => `<div class="mb" title="${i + 1}月 ${v}個体"><b>${v || ''}</b><i style="height:${v / mx * 100}%"></i></div>`).join('')}${m.map((_, i) => `<span>${i + 1}</span>`).join('')}</div>`;
+// 時期のグラフ（月ごと）。自分の記録は個体数、文献記録は記録の件数
+let graphMode = 'both';
+function monthData(recs, lit) {
+  const own = Array(12).fill(0), ref = Array(12).fill(0);
+  for (const r of recs) { const mo = Number((r.date || '').slice(5, 7)); if (mo) own[mo - 1] += Number(r.count) || 1; }
+  let noMonth = 0;
+  for (const e of lit) { const ms = litMonths(e); if (!ms.length) noMonth++; ms.forEach(m => { ref[m - 1] += 1; }); }
+  return { own, ref, noMonth };
+}
+function monthBars(recs, lit, mode) {
+  const { own, ref, noMonth } = monthData(recs, lit);
+  const showOwn = mode !== 'lit' && recs.length, showRef = mode !== 'own' && lit.length;
+  const mo = Math.max(...own, 1), mr = Math.max(...ref, 1);
+  const cell = i => {
+    const bars = [];
+    if (showOwn) bars.push(`<div class="bc"><b>${own[i] || ''}</b><i style="height:${own[i] / mo * 100}%"></i></div>`);
+    if (showRef) bars.push(`<div class="bc lit"><b>${ref[i] || ''}</b><i style="height:${ref[i] / mr * 100}%"></i></div>`);
+    return `<div class="mb" title="${i + 1}月${showOwn ? ` 自分の記録${own[i]}個体` : ''}${showRef ? ` 文献${ref[i]}件` : ''}">${bars.join('')}</div>`;
+  };
+  return `<div class="mbars g2" role="img" aria-label="月ごとの時期">${own.map((_, i) => cell(i)).join('')}${own.map((_, i) => `<span>${i + 1}</span>`).join('')}</div>
+    <div class="legend" style="margin-top:6px">${showOwn ? '<span><i style="background:var(--acc)"></i>自分の記録（個体数）</span>' : ''}${showRef ? '<span><i style="background:var(--lit)"></i>文献記録（件数）</span>' : ''}</div>
+    ${showOwn && showRef ? '<p class="muted" style="margin:2px 0 0;font-size:13px">2本の棒は、それぞれの一番多い月を同じ高さにしています</p>' : ''}
+    ${showRef && noMonth ? `<p class="muted" style="margin:2px 0 0;font-size:13px">時期のわからない文献記録${noMonth}件は入っていません</p>` : ''}`;
+}
+// グラフの欄（切り替えつき）
+function graphSection(recs, lit) {
+  const hasRef = lit.some(e => litMonths(e).length);
+  const modes = [recs.length && ['own', '自分の記録'], hasRef && ['lit', '文献'], recs.length && hasRef && ['both', '両方']].filter(Boolean);
+  if (!modes.length) return lit.length ? '<h3>時期</h3><p class="muted">文献記録に時期（月）が入っていません</p>' : '';
+  let mode = modes.some(m => m[0] === graphMode) ? graphMode : modes[modes.length - 1][0];
+  return `<h3>時期（月ごと）</h3>${modes.length > 1 ? `<div class="seg" id="g-mode" style="margin-bottom:4px">${modes.map(([v, n]) => `<button type="button" data-v="${v}" aria-pressed="${v === mode}">${n}</button>`).join('')}</div>` : ''}
+    <div id="g-bars">${monthBars(recs, lit, mode)}</div>`;
+}
+function bindGraph(el, recs, lit) {
+  $$('#g-mode button', el).forEach(b => b.onclick = () => {
+    graphMode = b.dataset.v;
+    $$('#g-mode button', el).forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('#g-bars', el).innerHTML = monthBars(recs, lit, graphMode);
+  });
 }
 
 export function openSpecies(key) {
@@ -117,7 +150,7 @@ export function openSpecies(key) {
     ${s.reg && s.reg.memo ? `<div class="card" style="white-space:pre-wrap">${esc(s.reg.memo)}</div>` : ''}
     <div class="stats"><div><b>${s.n}</b>件</div><div><b>${s.ind}</b>個体</div><div><b>${places.size}</b>地点</div></div>
     <p class="muted">初めての記録 ${esc(romanDate(s.first))}　最後の記録 ${esc(romanDate(s.last))}</p>
-    <h3>月ごとの個体数</h3>${monthBars(recs)}
+    ${graphSection(recs, s.lit)}
     <h3>記録した場所</h3><div id="sp-map" class="minimap"></div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="sp-onmap">大きな地図で見る</button><button type="button" class="btn sm" id="sp-rename">学名を一括で書き換える</button><button type="button" class="btn sm" id="sp-reg">${s.reg ? '登録した情報を編集' : 'この種の情報を登録'}</button></div>
     <h3>記録の一覧</h3><ul class="rlist" id="sp-list" style="padding:0"></ul>
@@ -127,6 +160,7 @@ export function openSpecies(key) {
   $$('li[data-id]', ul).forEach(li => li.onclick = () => { close(); S.fn.openRecord(S.records.find(r => r.id === li.dataset.id), false); });
   fillThumbs(ul);
   bindLit(el, close);
+  bindGraph(el, recs, s.lit);
   $('#sp-onmap', el).onclick = () => { close(); S.fn.focusRecords(recs, `${s.name_ja || s.name_sci}の記録`); };
   $('#sp-rename', el).onclick = () => { close(); openRename(s.name_sci); };
   $('#sp-reg', el).onclick = () => { close(); openReg(s.reg || Object.fromEntries(['name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci'].map(k => [k, s.sample[k] || ''])), { onSaved: () => renderSpecies() }); };
@@ -147,7 +181,7 @@ export function openSpecies(key) {
 function litSection(lit) {
   if (!lit.length) return '';
   return `<h3>文献記録（${lit.length}件）</h3><ul class="rlist" style="padding:0">${lit.map(e => `<li data-lid="${esc(e.id)}" class="litrow"><span class="lmark">文</span><div>
-    <div class="meta">${esc([(e.prefecture || '') + (e.city || ''), e.locality].filter(Boolean).join(' '))}${e.date_text ? `　${esc(e.date_text)}` : ''}</div>
+    <div class="meta">${esc([(e.prefecture || '') + (e.city || ''), e.locality].filter(Boolean).join(' '))}${litWhen(e) ? `　${esc(litWhen(e))}` : ''}</div>
     <div class="meta">${esc(e.ref || '')}</div></div><div>${e.lat == null ? '<span class="badge wait">位置なし</span>' : ''}</div></li>`).join('')}</ul>`;
 }
 function bindLit(el, close) {
@@ -162,6 +196,7 @@ function openNoRec(s) {
     <p class="muted">${esc([s.order, s.family, s.subfamily].filter(Boolean).join(' / '))}</p>
     <p>${s.lit.length ? `<span class="badge lit">文献のみ</span>　自分の記録はまだありません。` : '<span class="badge wait2">未記録</span>　まだ記録がありません。記録の数には入りません。'}</p>
     ${s.reg && s.reg.memo ? `<div class="card" style="white-space:pre-wrap">${esc(s.reg.memo)}</div>` : ''}
+    ${graphSection([], s.lit)}
     ${s.lit.some(x => x.lat != null) ? '<div id="sp-map" class="minimap"></div>' : ''}
     ${litSection(s.lit)}
     <p class="note">初めてこの種を記録すると、${s.reg ? '登録した分類が記録に自動で入り、' : ''}この種のページに記録が並びます。</p>

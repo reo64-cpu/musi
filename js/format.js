@@ -124,3 +124,46 @@ export function bearing(a, b) {
 export const DIRS = ['北', '北北東', '北東', '東北東', '東', '東南東', '南東', '南南東', '南', '南南西', '南西', '西南西', '西', '西北西', '北西', '北北西'];
 export const dirName = deg => DIRS[Math.round(deg / 22.5) % 16];
 export const fmtDist = m => m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(m < 10000 ? 2 : 1)}km`;
+
+// 文献の日付の表記から、年・月・日（月の範囲）を読み取る
+// 例：1985.VII.3 / 1985.VII–VIII / 1985-07-03 / 1985/7/3 / 1985年7月3日 / 7〜8月 / VII
+export function parseLooseDate(text) {
+  const s = String(text || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
+  const o = { year: '', month: '', month_to: '', day: '' };
+  if (!s) return o;
+  const ym = s.match(/(1[6-9]\d\d|20\d\d)/);
+  if (ym) o.year = Number(ym[1]);
+  const rest = ym ? s.slice(s.indexOf(ym[1]) + 4) : s;
+  const RANGE = '\\s*[-–—~〜～]\\s*';
+  const rom = r => ROMAN.indexOf(r.toUpperCase()) + 1;
+  let m;
+  // ローマ数字の月
+  if ((m = rest.match(new RegExp(`(?:^|[^A-Za-z])([IVX]{1,4})(?![A-Za-z])(?:\\.?(\\d{1,2}))?(?:${RANGE}([IVX]{1,4})(?![A-Za-z]))?`, 'i'))) && rom(m[1])) {
+    o.month = rom(m[1]);
+    if (m[2]) o.day = Number(m[2]);
+    if (m[3] && rom(m[3])) o.month_to = rom(m[3]);
+  } else if ((m = rest.match(new RegExp(`(\\d{1,2})\\s*月?(?:${RANGE}(\\d{1,2})\\s*月)`)))) {
+    o.month = Number(m[1]); o.month_to = Number(m[2]);
+  } else if ((m = rest.match(/(\d{1,2})\s*月\s*(?:(\d{1,2})\s*日)?/))) {
+    o.month = Number(m[1]); if (m[2]) o.day = Number(m[2]);
+  } else if (ym && (m = rest.match(/^\s*[-/.]\s*(\d{1,2})(?:\s*[-/.]\s*(\d{1,2}))?/))) {
+    o.month = Number(m[1]); if (m[2]) o.day = Number(m[2]);
+  }
+  if (!(o.month >= 1 && o.month <= 12)) { o.month = ''; o.month_to = ''; o.day = ''; }
+  if (o.month_to && !(o.month_to >= 1 && o.month_to <= 12)) o.month_to = '';
+  if (o.month_to === o.month) o.month_to = '';
+  if (o.day && !(o.day >= 1 && o.day <= 31)) o.day = '';
+  return o;
+}
+// 文献記録の時期にあたる月（範囲は年をまたいでもよい）
+export function litMonths(e) {
+  const a = Number(e.month); if (!(a >= 1 && a <= 12)) return [];
+  const b = Number(e.month_to); if (!(b >= 1 && b <= 12) || b === a) return [a];
+  const out = []; for (let x = a; ; x = x % 12 + 1) { out.push(x); if (x === b) break; } return out;
+}
+// 時期の表示
+export function litPeriod(e) {
+  if (!e.month && !e.year) return '';
+  const m = e.month ? `${ROMAN[e.month - 1]}${e.month_to ? '–' + ROMAN[e.month_to - 1] : ''}` : '';
+  return [e.year, m, e.month_to ? '' : e.day].filter(Boolean).join('.');
+}
