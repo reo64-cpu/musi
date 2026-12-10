@@ -86,6 +86,8 @@ export function rowToRecord(head, cols) {
 export const PLAN_COLUMNS = ['id', 'name', 'start', 'end', 'lat', 'lon', 'memo', 'place_id', 'area_id', 'created_at', 'updated_at'];
 export const PLACE_COLUMNS = ['id', 'name', 'lat', 'lon', 'memo', 'created_at', 'updated_at'];
 const simpleCSV = (cols, list) => '\uFEFF' + [cols.join(','), ...list.map(o => cols.map(k => cell(o[k])).join(','))].join('\r\n') + '\r\n';
+export const SPECIES_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'memo', 'created_at', 'updated_at'];
+export const speciesToCSV = list => simpleCSV(SPECIES_COLUMNS, list.map(o => ({ ...o, no_ja: o.no_ja ? 1 : 0 })));
 export const plansToCSV = list => simpleCSV(PLAN_COLUMNS, list);
 export const placesToCSV = list => simpleCSV(PLACE_COLUMNS, list);
 export function csvToObjects(text) {
@@ -95,7 +97,8 @@ export function csvToObjects(text) {
   return rows.slice(1).map(c => {
     const o = {};
     head.forEach((h, i) => { o[h] = c[i] ?? ''; });
-    for (const k of ['lat', 'lon']) o[k] = o[k] === '' || o[k] == null ? null : Number(o[k]);
+    for (const k of ['lat', 'lon']) if (k in o) o[k] = o[k] === '' || o[k] == null ? null : Number(o[k]);
+    if ('no_ja' in o) o.no_ja = ['1', 'true', 'TRUE'].includes(String(o.no_ja));
     return o;
   }).filter(o => o.id);
 }

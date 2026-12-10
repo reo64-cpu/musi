@@ -7,7 +7,7 @@ let dbp;
 function open() {
   if (dbp) return dbp;
   dbp = new Promise((res, rej) => {
-    const q = indexedDB.open(DB_NAME, 2);
+    const q = indexedDB.open(DB_NAME, 3);
     q.onupgradeneeded = () => {
       const db = q.result;
       if (!db.objectStoreNames.contains('records')) db.createObjectStore('records', { keyPath: 'id' });
@@ -16,6 +16,8 @@ function open() {
       // 第2段階：予定（カレンダー）と候補地
       if (!db.objectStoreNames.contains('plans')) db.createObjectStore('plans', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('places')) db.createObjectStore('places', { keyPath: 'id' });
+      // 種の登録（記録する前の種の情報）
+      if (!db.objectStoreNames.contains('species')) db.createObjectStore('species', { keyPath: 'id' });
     };
     q.onsuccess = () => res(q.result);
     q.onerror = () => rej(q.error);

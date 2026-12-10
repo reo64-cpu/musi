@@ -50,9 +50,14 @@ export function openRename(oldSci = '') {
     if (!ok) return;
     const before = t.map(r => [r, Object.fromEntries(FIELDS.map(k => [k, r[k]])), r.updated_at]);
     for (const r of t) { Object.assign(r, nv); r.updated_at = stamp(); await db.put('records', clean(r)); }
+    // 登録した種も書き換える
+    const regs = S.species.filter(e => norm(e.name_sci) === norm($('#rn-old', el).value));
+    const regBefore = regs.map(e => [e, Object.fromEntries(FIELDS.map(k => [k, e[k]]))]);
+    for (const e of regs) { Object.assign(e, nv); e.updated_at = stamp(); await db.put('species', { ...e }); }
     close(); S.fn.renderMarkers(); S.fn.renderList();
     toast(`${t.length}件を書き換えました`, { label: '元に戻す', fn: async () => {
       for (const [r, v, u] of before) { Object.assign(r, v); r.updated_at = stamp(); await db.put('records', clean(r)); }
+      for (const [e, v] of regBefore) { Object.assign(e, v); e.updated_at = stamp(); await db.put('species', { ...e }); }
       S.fn.renderMarkers(); S.fn.renderList(); toast('元に戻しました');
     } }, 10000);
   };

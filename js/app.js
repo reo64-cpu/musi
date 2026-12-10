@@ -4,7 +4,8 @@ import { romanDate, labelDate, coordText, genusOf, specimenNo, parseSpecimenNo, 
 import { fillRecord } from './geo.js';
 import { LAYERS, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, download, removeArea, cachedTileCount } from './tiles.js';
 import { makePhoto } from './photos.js';
-import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, csvToObjects } from './csv.js';
+import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, speciesToCSV, csvToObjects } from './csv.js';
+import { applyReg } from './registry.js';
 import { makeLabelPdf } from './labels.js';
 import { $, $$, esc, stamp, fmtAcc, recTitle, clean, S, live, ORDERS, familyColor, toast, ask, saveBlob, loadScript, thumbUrl, freeUrls } from './ui.js';
 import { renderSearch } from './search.js';
@@ -23,7 +24,8 @@ async function start() {
   S.records = await db.getAll('records');
   S.plans = await db.getAll('plans');
   S.places = await db.getAll('places');
-  Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav });
+  S.species = await db.getAll('species');
+  Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav, recordSpecies });
   await purgeTrash();
   initMap();
   initTabs();
@@ -72,13 +74,19 @@ function setMapType(type) {
 }
 
 // カーソルで位置を決めてピンを立てる
-function pinCursor(at) {
+// 種を決めて記録する（種の登録から）。現在地があればそこ、なければカーソルで選ぶ
+function recordSpecies(taxa) {
+  const over = {}; for (const k of ['name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci']) over[k] = taxa[k] || (k === 'no_ja' ? false : '');
+  if (S.pos) return openRecord(newRecord({ lat: +S.pos.lat.toFixed(6), lon: +S.pos.lon.toFixed(6), gps_accuracy_m: Math.round(S.pos.acc), ...over }), true);
+  pinCursor(null, over);
+}
+function pinCursor(at, over = {}) {
   startCursor({
     title: '十字の位置にピンを立てます（地図をタップすると十字が移ります）',
     at,
     actions: [
       { label: '候補地にする', fn: p => openPlace(p) },
-      { label: 'ここに記録', cls: 'pri', fn: p => openRecord(newRecord({ ...p, gps_accuracy_m: null }), true) },
+      { label: 'ここに記録', cls: 'pri', fn: p => openRecord(newRecord({ ...p, gps_accuracy_m: null, ...over }), true) },
     ],
   });
 }
@@ -286,8 +294,10 @@ function continueFrom(r) {
 // 種名の候補（過去の記録から）
 function taxaIndex() {
   const m = new Map();
+  for (const e of S.species) m.set('reg:' + e.id, { ...e, _reg: true, updated_at: '9999' });
   for (const r of live()) {
     if (!r.name_ja && !r.name_sci) continue;
+    if (S.species.some(e => (e.name_sci && e.name_sci === r.name_sci) || (!e.name_sci && e.name_ja && e.name_ja === r.name_ja))) continue;
     const k = (r.name_sci || '') + '|' + (r.name_ja || '');
     const prev = m.get(k);
     if (!prev || r.updated_at > prev.updated_at) m.set(k, r);
@@ -510,7 +520,7 @@ async function openRecord(rec, isNew) {
   const taxaItems = q => {
     const ql = q.toLowerCase();
     return taxa.filter(r => !q || (r.name_ja || '').includes(q) || (r.name_sci || '').toLowerCase().includes(ql)).map(r => ({
-      html: `${esc(r.name_ja || '—')} <i>${esc(r.name_sci)}</i><small>${esc([r.order_ja, r.family_ja, r.subfamily_ja].filter(Boolean).join(' / '))}</small>`,
+      html: `${esc(r.name_ja || (r.no_ja ? '和名なし' : '—'))} <i>${esc(r.name_sci)}</i>${r._reg && !live().some(x => (x.name_sci && x.name_sci === r.name_sci) || (x.name_ja && x.name_ja === r.name_ja)) ? ' <span class="tag">未記録</span>' : ''}<small>${esc([r.order_ja, r.family_ja, r.subfamily_ja].filter(Boolean).join(' / '))}</small>`,
       apply: () => fill({ name_ja: r.name_ja, no_ja: !!r.no_ja, name_sci: r.name_sci, order_ja: r.order_ja, order_sci: r.order_sci, family_ja: r.family_ja, family_sci: r.family_sci, subfamily_ja: r.subfamily_ja, subfamily_sci: r.subfamily_sci }),
     }));
   };
@@ -583,7 +593,7 @@ async function openRecord(rec, isNew) {
     const r = await saveRecord();
     if (!r) return;
     close();
-    toast('保存しました', { label: 'この場所で続けて記録', fn: () => continueFrom(r) }, 8000);
+    toast('保存しました' + firstMsg, { label: 'この場所で続けて記録', fn: () => continueFrom(r) }, 8000);
   };
   $('#f-save').onclick = doSave; $('#f-save2').onclick = doSave;
   if (!isNew) {
@@ -602,6 +612,7 @@ async function openRecord(rec, isNew) {
 }
 
 
+let firstMsg = '';
 async function saveRecord() {
   if (W.lat == null || W.lon == null || !Number.isFinite(W.lat) || !Number.isFinite(W.lon)) { toast('緯度と経度を入れてください'); return null; }
   if (!W.date) { toast('日付を入れてください'); return null; }
@@ -633,6 +644,13 @@ async function saveRecord() {
       await saveSettings();
     }
     if (W._orig && (W._orig.lat !== W.lat || W._orig.lon !== W.lon)) W.geo_pending = true;
+    // 登録した種と同期（空の分類を埋める）。その種の初めての記録なら知らせる
+    const firstReg = (() => {
+      const e = applyReg(W);
+      if (!e) return null;
+      const same = live().some(x => x.id !== W.id && ((e.name_sci && x.name_sci === e.name_sci) || (e.name_ja && x.name_ja === e.name_ja)));
+      return same ? null : e;
+    })();
     W.updated_at = stamp();
     const rec = clean(W);
     await db.put('records', rec);
@@ -640,6 +658,7 @@ async function saveRecord() {
     if (i >= 0) S.records[i] = rec; else S.records.push(rec);
     renderMarkers(); renderList();
     if (autoId) setTimeout(() => toast('学名が入ったので、未同定の印を外しました'), 9000);
+    firstMsg = firstReg && !old ? `。初めての記録です（登録した「${firstReg.name_ja || firstReg.name_sci}」の分類を入れました）` : '';
     askPersist();
     if (rec.geo_pending) syncGeo();
     return rec;
@@ -857,6 +876,7 @@ async function exportZip() {
   zip.file('records.csv', toCSV(recs));
   zip.file('plans.csv', plansToCSV(S.plans));
   zip.file('places.csv', placesToCSV(S.places));
+  zip.file('species.csv', speciesToCSV(S.species));
   const s = { ...S.settings }; delete s.mode;
   zip.file('settings.json', JSON.stringify({ app: 'collect-log', version: 1, settings: s }, null, 1));
   for (const r of recs) {
@@ -882,7 +902,7 @@ async function importZip(file) {
     if (!csv) return toast('このzipには records.csv がありません');
     const sj = zip.file('settings.json');
     if (sj) mergeSettings(JSON.parse(await sj.async('string')).settings || {});
-    for (const [file, store] of [['plans.csv', 'plans'], ['places.csv', 'places']]) {
+    for (const [file, store] of [['plans.csv', 'plans'], ['places.csv', 'places'], ['species.csv', 'species']]) {
       const f = zip.file(file);
       if (f) await importSimple(await f.async('string'), store);
     }
