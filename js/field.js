@@ -48,7 +48,8 @@ function cursorText() {
 
 // ---------- コンパス ----------
 let heading = null, lastEvent = 0, compassOn = false;
-export const getHeading = () => (compassOn && Date.now() - lastEvent < 5000 ? heading : null);
+const freshHeading = () => (Date.now() - lastEvent < 5000 ? heading : null);
+export const getHeading = () => (compassOn ? freshHeading() : null);
 function onOrient(e) {
   let h = null;
   if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
@@ -72,14 +73,10 @@ export async function setCompass(on, quiet) {
         }
       } catch {}
     }
-    window.addEventListener('deviceorientationabsolute', onOrient);
-    window.addEventListener('deviceorientation', onOrient);
+    listenOrient();
     const t0 = Date.now();
     setTimeout(() => { if (compassOn && lastEvent < t0) { $('#hud-head').hidden = false; $('#hud-head').textContent = '向き：この端末では取得できません'; if (!quiet) toast('この端末（ブラウザ）では方角を取得できません。スマホで開くと使えます'); } }, 2500);
   } else {
-    window.removeEventListener('deviceorientationabsolute', onOrient);
-    window.removeEventListener('deviceorientation', onOrient);
-    heading = null;
   }
   S.settings.compass = on; S.fn.saveSettings();
   drawHeading();
@@ -87,7 +84,29 @@ export async function setCompass(on, quiet) {
 export function initCompass() {
   $('#compassBtn').onclick = () => setCompass(!compassOn);
   $('#nv-end').onclick = endNav;
+  // 現在地の矢印のために、方角はいつも黙って読み取る（Androidでは許可が要らない）
+  listenOrient();
   if (S.settings.compass) setCompass(true, true);
+}
+let listening = false;
+function listenOrient() {
+  if (listening) return; listening = true;
+  window.addEventListener('deviceorientationabsolute', onOrient);
+  window.addEventListener('deviceorientation', onOrient);
+}
+// 矢印が 359°→0° で一回転しないよう、角度を積み上げて回す
+let shownDeg = null;
+function smoothDeg(h) {
+  if (shownDeg == null) return (shownDeg = h);
+  const d = ((h - shownDeg) % 360 + 540) % 360 - 180;
+  return (shownDeg += d);
+}
+export function drawMe() {
+  const w = document.querySelector('.me-wrap');
+  if (!w) return;
+  const h = freshHeading();
+  w.classList.toggle('has-h', h != null);
+  if (h != null) w.querySelector('.me-rot').style.transform = `rotate(${smoothDeg(h)}deg)`;
 }
 function drawHeading() {
   const h = getHeading();
@@ -96,11 +115,11 @@ function drawHeading() {
   else if (!compassOn) hh.hidden = true;
   // コンパスの針は北を指す
   $('#compassBtn .needle').style.transform = `rotate(${h == null ? 0 : -h}deg)`;
-  const cone = document.querySelector('.me-cone');
-  if (cone) { cone.classList.toggle('on', h != null); cone.style.transform = `rotate(${h || 0}deg)`; }
+  drawMe();
   drawNav();
 }
-export const meHtml = '<div class="me-wrap"><div class="me-cone"></div><div class="me"></div></div>';
+// 現在地：向きがわかるときは矢印（扇形つき）、わからないときは丸
+export const meHtml = '<div class="me-wrap"><div class="me-rot"><div class="me-cone"></div><svg class="me-arrow" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><path d="M20 7 29.5 30 20 25 10.5 30z"/></svg></div><div class="me"></div></div>';
 
 // ---------- 道案内 ----------
 let nav = null, navLine = null;

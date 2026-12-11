@@ -13,7 +13,7 @@ import { renderSearch } from './search.js';
 import { renderSpecies } from './species.js';
 import { renderCalendar, openPlan } from './calendar.js';
 import { bulkRenameCard, openRename } from './rename.js';
-import { startCursor, cursorActive, initCompass, meHtml, startNav, drawNav } from './field.js';
+import { startCursor, cursorActive, initCompass, meHtml, drawMe, startNav, drawNav } from './field.js';
 
 const TRASH_DAYS = 30;
 const MAX_PHOTOS = 10;
@@ -96,7 +96,7 @@ function pinCursor(at, over = {}) {
 
 function setMode(mode) {
   S.settings.mode = mode; document.documentElement.dataset.mode = mode; saveSettings();
-  document.querySelector('meta[name=theme-color]').content = mode === 'normal' ? '#16243f' : '#000000';
+  document.querySelector('meta[name=theme-color]').content = mode === 'normal' ? '#f7f5ef' : '#000000';
 }
 function cycleMode() {
   const order = ['normal', 'night', 'red'], names = { normal: '通常', night: '夜間', red: '赤色' };
@@ -265,7 +265,8 @@ function startGps() {
     const h = $('#hud-acc'); h.textContent = `GPSの精度 ${fmtAcc(acc)}${bad ? '（誤差が大きい）' : ''}`; h.classList.toggle('bad', bad);
     if (!S.me) {
       S.meAcc = L.circle([lat, lon], { radius: acc, weight: 1, color: '#2a7de1', fillOpacity: .08, interactive: false }).addTo(S.map);
-      S.me = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: meHtml, iconSize: [18, 18], iconAnchor: [9, 9] }), interactive: false, zIndexOffset: 1000 }).addTo(S.map);
+      S.me = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: meHtml, iconSize: [40, 40], iconAnchor: [20, 20] }), interactive: false, zIndexOffset: 1000 }).addTo(S.map);
+      drawMe();
       if (!localStorage.getItem('view')) S.map.setView([lat, lon], 15);
     } else { S.me.setLatLng([lat, lon]); S.meAcc.setLatLng([lat, lon]).setRadius(acc); }
     drawNav();
