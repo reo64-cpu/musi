@@ -102,6 +102,7 @@
     d.style.cssText = 'position:fixed;inset:0;z-index:5000;background:#16243f;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px;font:16px/1.6 system-ui,sans-serif';
     d.innerHTML = '<b style="font-size:20px">アプリを起動できませんでした</b><div>アプリの更新がうまく終わっていない可能性があります。下のボタンで、アプリ本体だけを読み込み直してください。記録と保存した地図は消えません。</div>'
       + '<button type="button" id="bootfix" style="min-height:52px;border:0;border-radius:12px;background:#1f7fb8;color:#fff;font-size:18px;font-weight:700">アプリを読み込み直す</button>'
+      + '<a href="reset.html" style="color:#9cc9ff">直らないときは、修復ページを開く</a>'
       + '<small style="opacity:.7">' + (msg ? String(msg).replace(/[<>&]/g, '') : '') + '</small>';
     document.body.appendChild(d);
     document.getElementById('bootfix').onclick = async function () {

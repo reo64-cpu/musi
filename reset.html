@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>採集記録 修復</title>
+<style>
+  body { margin: 0; font: 16px/1.6 system-ui, "Noto Sans JP", sans-serif; background: #f3f5f9; color: #1b2230; }
+  header { background: #16243f; color: #fff; padding: 16px; }
+  h1 { font-size: 20px; margin: 0; }
+  main { padding: 16px; max-width: 560px; margin: 0 auto; }
+  .card { background: #fff; border: 1px solid #d5dbe5; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  button { width: 100%; min-height: 52px; border: 0; border-radius: 12px; font-size: 17px; font-weight: 700; margin-top: 8px; cursor: pointer; }
+  .pri { background: #1f7fb8; color: #fff; }
+  .sec { background: #e6eaf1; color: #1b2230; }
+  button:disabled { opacity: .5; }
+  ul { margin: 0; padding-left: 20px; }
+  .ok { color: #2e7d32; font-weight: 700; } .ng { color: #b3261e; font-weight: 700; }
+  small { color: #5b6475; }
+</style>
+</head>
+<body>
+<header><h1>採集記録 修復</h1></header>
+<main>
+  <div class="card">
+    <h2>このページについて</h2>
+    アプリが起動しないときに使います。アプリ本体だけを取り直します。<b>記録・写真・保存した地図は消しません。</b>
+  </div>
+
+  <div class="card">
+    <h2>1. 状態の確認</h2>
+    <ul id="diag"><li>確認中…</li></ul>
+  </div>
+
+  <div class="card">
+    <h2>2. 念のため記録を書き出す</h2>
+    記録・文献記録・登録した種・予定・候補地を、1つのファイル（JSON）に書き出します。写真は入りません。アプリが直ったら、いつものzipでバックアップしてください。
+    <button type="button" class="sec" id="dump">記録を書き出す</button>
+    <small id="dumpmsg"></small>
+  </div>
+
+  <div class="card">
+    <h2>3. アプリを直す</h2>
+    ホーム画面のアプリと、Chromeで開いている採集記録のタブを、すべて閉じてから押してください。
+    <button type="button" class="pri" id="fix">アプリ本体を取り直す</button>
+    <small id="fixmsg"></small>
+  </div>
+</main>
+<script>
+// アプリの部品を使わずに動く修復ページ（アプリが壊れていても開ける）
+var DB = 'collect-log';
+var $ = function (id) { return document.getElementById(id); };
+function li(html) { var l = document.createElement('li'); l.innerHTML = html; $('diag').appendChild(l); }
+
+// データベースを開く（使用中で開けないときは、時間切れで知らせる）
+function openDB(ms) {
+  return new Promise(function (res, rej) {
+    var done = false;
+    var t = setTimeout(function () { if (!done) { done = true; rej(new Error('busy')); } }, ms);
+    var q = indexedDB.open(DB);
+    q.onsuccess = function () { if (done) { q.result.close(); return; } done = true; clearTimeout(t); res(q.result); };
+    q.onerror = function () { if (!done) { done = true; clearTimeout(t); rej(q.error); } };
+    q.onblocked = function () { if (!done) { done = true; clearTimeout(t); rej(new Error('busy')); } };
+  });
+}
+function countAll(d, store) {
+  return new Promise(function (res) {
+    if (!d.objectStoreNames.contains(store)) return res(null);
+    var q = d.transaction(store).objectStore(store).count();
+    q.onsuccess = function () { res(q.result); }; q.onerror = function () { res(null); };
+  });
+}
+function getAll(d, store) {
+  return new Promise(function (res) {
+    if (!d.objectStoreNames.contains(store)) return res([]);
+    var q = d.transaction(store).objectStore(store).getAll();
+    q.onsuccess = function () { res(q.result); }; q.onerror = function () { res([]); };
+  });
+}
+
+async function diagnose() {
+  $('diag').innerHTML = '';
+  li('電波：' + (navigator.onLine ? '<span class="ok">あり</span>' : '<span class="ng">なし（直すには電波が必要です）</span>'));
+  try {
+    var keys = await caches.keys();
+    var app = keys.filter(function (k) { return k.indexOf('app-') === 0; });
+    var tiles = keys.indexOf('tiles-v1') >= 0;
+    li('端末に保存されているアプリの版：' + (app.length ? app.map(function (k) { return k.replace('app-', ''); }).join('、') : 'なし'));
+    if (tiles) { var c = await caches.open('tiles-v1'); li('保存した地図：' + (await c.keys()).length + '枚'); }
+  } catch (e) { li('保存領域を確認できません'); }
+  try {
+    var r = await fetch('sw.js', { cache: 'no-store' });
+    var m = (await r.text()).match(/VERSION = '([^']+)'/);
+    li('公開されている最新の版：' + (m ? m[1] : '不明'));
+  } catch (e) { li('最新の版：確認できません（電波がない可能性）'); }
+  if (navigator.serviceWorker) {
+    var regs = await navigator.serviceWorker.getRegistrations();
+    li('オフライン用の仕組み：' + (regs.length ? '登録あり' : '登録なし'));
+  }
+  try {
+    var d = await openDB(4000);
+    var n = await countAll(d, 'records'), l = await countAll(d, 'lit'), sp = await countAll(d, 'species'), ph = await countAll(d, 'photos');
+    li('記録：<span class="ok">' + (n == null ? 0 : n) + '件</span>（写真 ' + (ph || 0) + '枚・文献記録 ' + (l || 0) + '件・登録した種 ' + (sp || 0) + '種）　<small>データベースの版 ' + d.version + '</small>');
+    d.close();
+  } catch (e) {
+    li(e.message === 'busy'
+      ? '<span class="ng">記録のデータベースが使用中です。</span>ホーム画面のアプリと、Chromeの採集記録のタブをすべて閉じてから、このページを再読み込みしてください'
+      : '<span class="ng">記録のデータベースを開けません：</span>' + (e && e.message));
+  }
+}
+
+$('dump').onclick = async function () {
+  var b = this; b.disabled = true; $('dumpmsg').textContent = '書き出し中…';
+  try {
+    var d = await openDB(4000);
+    var out = { app: 'collect-log', kind: 'emergency-dump', at: new Date().toISOString() };
+    for (var s of ['records', 'lit', 'species', 'plans', 'places', 'meta']) out[s] = await getAll(d, s);
+    d.close();
+    var blob = new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    var t = new Date(); a.download = 'collect-log-dump_' + t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0') + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    $('dumpmsg').textContent = '書き出しました（記録 ' + out.records.length + '件）。ダウンロードに保存されています。';
+  } catch (e) {
+    $('dumpmsg').textContent = e.message === 'busy' ? 'データベースが使用中です。アプリとタブを閉じてから、もう一度押してください。' : '書き出せませんでした：' + e.message;
+  }
+  b.disabled = false;
+};
+
+$('fix').onclick = async function () {
+  if (!navigator.onLine) { $('fixmsg').textContent = '電波のある場所で行ってください。'; return; }
+  var b = this; b.disabled = true; $('fixmsg').textContent = '取り直しています…';
+  try {
+    // アプリ本体の保存だけを消す（記録のデータベースと地図の保存は残す）
+    var keys = await caches.keys();
+    await Promise.all(keys.filter(function (k) { return k.indexOf('app-') === 0; }).map(function (k) { return caches.delete(k); }));
+    if (navigator.serviceWorker) {
+      var regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(function (r) { return r.unregister(); }));
+    }
+    $('fixmsg').textContent = '完了しました。アプリを開きます…';
+    setTimeout(function () { location.href = './?fixed=' + Date.now(); }, 800);
+  } catch (e) { $('fixmsg').textContent = 'うまくいきませんでした：' + e.message; b.disabled = false; }
+};
+
+diagnose();
+</script>
+</body>
+</html>

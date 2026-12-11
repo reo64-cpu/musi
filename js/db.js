@@ -21,7 +21,14 @@ function open() {
       // 文献記録
       if (!db.objectStoreNames.contains('lit')) db.createObjectStore('lit', { keyPath: 'id' });
     };
-    q.onsuccess = () => res(q.result);
+    q.onsuccess = () => {
+      const d = q.result;
+      // 新しい版が開かれたら、この画面はデータベースを手放して読み込み直す（新しい版の起動を止めないため）
+      d.onversionchange = () => { d.close(); location.reload(); };
+      res(d);
+    };
+    // 古い版が別の画面で開いたままだと、ここで待たされる
+    q.onblocked = () => { if (window.__appFailed) window.__appFailed('別の画面（Chromeのタブやホーム画面のアプリ）で古い版が開いたままです。ほかの画面を閉じてから、読み込み直してください'); };
     q.onerror = () => rej(q.error);
   });
   return dbp;
