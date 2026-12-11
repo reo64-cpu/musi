@@ -1,5 +1,5 @@
 // オフラインで動かすためのサービスワーカー
-const VERSION = 'v3.4.0';
+const VERSION = 'v3.4.1';
 const APP = 'app-' + VERSION;
 const TILES = 'tiles-v1';
 const FILES = [
@@ -11,7 +11,9 @@ const FILES = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(APP).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // ブラウザに残っている古いファイルを使わず、必ずサーバーから取り直す
+  // （古いファイルと新しいファイルが混ざると、アプリが起動しなくなるため）
+  e.waitUntil(caches.open(APP).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('app-') && k !== APP).map(k => caches.delete(k))))

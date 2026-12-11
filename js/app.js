@@ -1141,4 +1141,4 @@ async function renderSettings() {
   });
 }
 
-start().catch(e => { console.error(e); document.body.insertAdjacentHTML('afterbegin', `<p style="padding:16px;color:#b3261e">起動できませんでした：${esc(e.message)}</p>`); });
+start().then(() => { window.__appStarted = true; }).catch(e => { console.error(e); window.__appFailed && window.__appFailed(e.message); });
