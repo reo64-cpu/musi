@@ -1,4 +1,5 @@
 // 文献記録（論文・報告などに載っている記録）。自分の記録とは別に保存する
+import { sciInputs, bindSci, splitSci } from './sciname.js';
 import * as db from './db.js';
 import { coordText, distance, parseLooseDate, litPeriod, ROMAN } from './format.js';
 import { reverseGeocode } from './geo.js';
@@ -46,19 +47,22 @@ export function bindLitPopup(el, e) {
 }
 
 // ---------- 一覧のページ ----------
-const LQ = { text: '', ref: '' };
+const LQ = { text: '', ref: '', genus: '' };
 export function renderLit() {
   const box = $('#lit');
   if (!$('#l-q', box)) {
     box.innerHTML = `<div class="row" style="margin-bottom:8px"><button type="button" class="btn pri" id="l-add">文献記録を追加</button><button type="button" class="btn" id="l-map">地図で見る</button></div>
       <input type="search" id="l-q" placeholder="種名・科名・産地・文献などで検索" aria-label="文献記録の検索">
-      <label class="f" for="l-rf">文献で絞り込み</label><select id="l-rf"></select>
+      <div class="grid2"><div><label class="f" for="l-gq">属名で絞り込み</label><input type="search" id="l-gq" list="l-dl-gq" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="例：Rosalia"><datalist id="l-dl-gq"></datalist></div>
+      <div><label class="f" for="l-rf">文献で絞り込み</label><select id="l-rf"></select></div></div>
       <p style="margin:10px 0 0"><b id="l-sum"></b></p><ul class="rlist" id="l-list" style="padding:0"></ul>`;
     $('#l-q').addEventListener('input', e => { LQ.text = e.target.value.trim().toLowerCase(); renderLit(); });
     $('#l-rf').onchange = e => { LQ.ref = e.target.value; renderLit(); };
+    $('#l-gq').addEventListener('input', e => { LQ.genus = e.target.value.trim().toLowerCase(); renderLit(); });
     $('#l-add').onclick = () => openLit(null);
     $('#l-map').onclick = () => { const l = filtered().filter(e => e.lat != null); if (!l.length) return toast('位置のある文献記録がありません'); S.fn.focusRecords(l, '文献記録'); };
   }
+  $('#l-dl-gq').innerHTML = [...new Set(S.lit.map(e => splitSci(e.name_sci).genus).filter(Boolean))].sort().map(g => `<option value="${esc(g)}">`).join('');
   const refs = [...new Set(S.lit.map(e => e.ref).filter(Boolean))].sort();
   if (LQ.ref && !refs.includes(LQ.ref)) LQ.ref = '';
   $('#l-rf').innerHTML = `<option value="">すべての文献（${refs.length}件）</option>` + refs.map(r => `<option value="${esc(r)}" ${r === LQ.ref ? 'selected' : ''}>${esc(r.length > 50 ? r.slice(0, 50) + '…' : r)}</option>`).join('');
@@ -75,7 +79,7 @@ export function renderLit() {
   $$('li[data-lid]', ul).forEach(li => li.onclick = () => openLit(S.lit.find(e => e.id === li.dataset.lid)));
 }
 function filtered() {
-  return S.lit.filter(e => (!LQ.ref || e.ref === LQ.ref) && (!LQ.text || [e.name_ja, e.name_sci, e.order_ja, e.order_sci, e.family_ja, e.family_sci, e.subfamily_ja, e.subfamily_sci, e.prefecture, e.city, e.locality, e.ref, ...(e.authors || []), e.ref_title, e.memo, e.collector, e.date_text].some(v => (v || '').toLowerCase().includes(LQ.text))));
+  return S.lit.filter(e => (!LQ.ref || e.ref === LQ.ref) && (!LQ.genus || splitSci(e.name_sci).genus.toLowerCase() === LQ.genus) && (!LQ.text || [e.name_ja, e.name_sci, e.order_ja, e.order_sci, e.family_ja, e.family_sci, e.subfamily_ja, e.subfamily_sci, e.prefecture, e.city, e.locality, e.ref, ...(e.authors || []), e.ref_title, e.memo, e.collector, e.date_text].some(v => (v || '').toLowerCase().includes(LQ.text))));
 }
 
 // ---------- 追加・編集 ----------
@@ -101,7 +105,7 @@ export function openLit(entry, keep = {}) {
     <h3>種</h3>
     <div class="flags"><button type="button" class="chip" id="l-noja" aria-pressed="${!!w.no_ja}">和名なし</button></div>
     <label class="f" for="l-name_ja">和名</label><input type="text" id="l-name_ja" list="l-dl-nja" autocomplete="off">${dl('l-dl-nja', lists.name, 0)}
-    <label class="f" for="l-name_sci">学名</label><input type="text" id="l-name_sci" list="l-dl-nsci" autocomplete="off" autocapitalize="off" spellcheck="false">${dl('l-dl-nsci', lists.name, 1)}
+    ${sciInputs('l')}<datalist id="l-dl-genus">${[...new Set(lists.name.map(p => splitSci(p[1]).genus).filter(Boolean))].sort().map(g => `<option value="${esc(g)}">`).join('')}</datalist>
     <p class="note">登録した種や自分の記録にある種名を入れると、目・科・亜科が自動で入ります。</p>
     <details id="l-taxa"><summary>分類（目・科・亜科）</summary><div class="grid2">
       ${['order', 'family', 'subfamily'].map(t => { const n = { order: '目', family: '科', subfamily: '亜科' }[t]; return `
@@ -166,6 +170,7 @@ export function openLit(entry, keep = {}) {
     $('#l-ref_title', el).value = d.e.ref_title || ''; $('#l-ref_year', el).value = d.e.ref_year || ''; $('#l-ref_source', el).value = d.e.ref_source || '';
     w.authors = [...d.e.authors]; drawAuthors(); refView();
   };
+  bindSci('l', el); $('#l-genus', el).setAttribute('list', 'l-dl-genus');
   const put = () => { drawAuthors(); refView(); for (const k of F) $('#l-' + k, el).value = w[k] || ''; $('#l-lat', el).value = w.lat ?? ''; $('#l-lon', el).value = w.lon ?? ''; refresh(); };
   const read = () => { for (const k of F) { const v = $('#l-' + k, el).value.trim(); w[k] = NUMF.includes(k) ? (v === '' ? '' : Number(v)) : v; } const la = $('#l-lat', el).value, lo = $('#l-lon', el).value; w.lat = la === '' ? null : +la; w.lon = lo === '' ? null : +lo; if (w.no_ja) w.name_ja = ''; };
   const refresh = () => {

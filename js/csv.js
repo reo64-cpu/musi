@@ -1,9 +1,10 @@
 // CSV と zip（CSV＋写真）の書き出し・読み込み
+import { sciParts, setSciParts } from './sciname.js';
 import { genusOf } from './format.js';
 
 export const COLUMNS = [
   'id', 'record_type', 'date', 'time', 'recorder',
-  'name_ja', 'name_sci', 'genus', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci',
+  'name_ja', 'name_sci', 'genus', 'epithet', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci',
   'unidentified', 'no_ja', 'sex', 'count', 'label_count', 'specimen_nos', 'identifier', 'id_year',
   'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'prefecture', 'city', 'locality',
   'method', 'method_other', 'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes', 'label_printed', 'label_printed_data', 'label_printed_id',
@@ -23,7 +24,7 @@ function cell(v) {
 }
 
 export function recordToRow(r) {
-  const o = { ...r, genus: genusOf(r.name_sci), specimen_nos: (r.specimen_nos || []).join(';'), label_printed: r.label_printed_data && r.label_printed_id };
+  const o = { ...r, ...sciParts(r.name_sci), specimen_nos: (r.specimen_nos || []).join(';'), label_printed: r.label_printed_data && r.label_printed_id };
   (r.photos || []).forEach((p, i) => { o[`photo_${i + 1}`] = photoName(r.id, i); });
   o.photo_main = (r.photos || []).length ? (r.photo_main || 0) + 1 : '';
   o.photo_hq = (r.photos || []).map(p => p.hq ? 1 : 0).join(';');
@@ -61,13 +62,15 @@ export function rowToRecord(head, cols) {
   head.forEach((h, i) => { o[h.trim()] = cols[i] ?? ''; });
   const r = {};
   for (const k of COLUMNS) {
-    if (/^photo_\d+$/.test(k) || ['genus', 'photo_main', 'photo_hq', 'specimen_nos'].includes(k)) continue;
+    if (/^photo_\d+$/.test(k) || ['genus', 'epithet', 'photo_main', 'photo_hq', 'specimen_nos'].includes(k)) continue;
     let v = o[k] ?? '';
     if (BOOL.includes(k)) v = v === '1' || v === 'true';
     else if (NUM.includes(k)) v = v === '' ? null : Number(v);
     r[k] = v;
   }
   if (!r.id) return null;
+  // 属名・種小名の列だけが入っているときは、学名を組み立てる
+  if (!String(r.name_sci || '').trim() && (o.genus || o.epithet)) setSciParts(Object.assign(r, { genus: o.genus, epithet: o.epithet }));
   // 第1段階のCSV（印刷済みの列が1つだけ）にも対応
   if (!('label_printed_data' in o) && r.label_printed) { r.label_printed_data = true; r.label_printed_id = true; }
   delete r.label_printed;
@@ -86,10 +89,10 @@ export function rowToRecord(head, cols) {
 export const PLAN_COLUMNS = ['id', 'name', 'start', 'end', 'lat', 'lon', 'memo', 'place_id', 'area_id', 'created_at', 'updated_at'];
 export const PLACE_COLUMNS = ['id', 'name', 'lat', 'lon', 'memo', 'created_at', 'updated_at'];
 const simpleCSV = (cols, list) => '\uFEFF' + [cols.join(','), ...list.map(o => cols.map(k => cell(o[k])).join(','))].join('\r\n') + '\r\n';
-export const SPECIES_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'memo', 'created_at', 'updated_at'];
-export const speciesToCSV = list => simpleCSV(SPECIES_COLUMNS, list.map(o => ({ ...o, no_ja: o.no_ja ? 1 : 0 })));
-export const LIT_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'genus', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'prefecture', 'city', 'locality', 'lat', 'lon', 'lat_src', 'date_text', 'year', 'month', 'month_to', 'day', 'count', 'collector', 'ref', 'ref_title', 'authors', 'ref_year', 'ref_source', 'memo', 'created_at', 'updated_at'];
-export const litToCSV = list => simpleCSV(LIT_COLUMNS, list.map(o => ({ ...o, authors: (o.authors || []).join('; '), no_ja: o.no_ja ? 1 : 0, genus: genusOf(o.name_sci) })));
+export const SPECIES_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'genus', 'epithet', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'memo', 'created_at', 'updated_at'];
+export const speciesToCSV = list => simpleCSV(SPECIES_COLUMNS, list.map(o => ({ ...o, ...sciParts(o.name_sci), no_ja: o.no_ja ? 1 : 0 })));
+export const LIT_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'genus', 'epithet', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'prefecture', 'city', 'locality', 'lat', 'lon', 'lat_src', 'date_text', 'year', 'month', 'month_to', 'day', 'count', 'collector', 'ref', 'ref_title', 'authors', 'ref_year', 'ref_source', 'memo', 'created_at', 'updated_at'];
+export const litToCSV = list => simpleCSV(LIT_COLUMNS, list.map(o => ({ ...o, authors: (o.authors || []).join('; '), no_ja: o.no_ja ? 1 : 0, ...sciParts(o.name_sci) })));
 export const plansToCSV = list => simpleCSV(PLAN_COLUMNS, list);
 export const placesToCSV = list => simpleCSV(PLACE_COLUMNS, list);
 export function csvToObjects(text) {

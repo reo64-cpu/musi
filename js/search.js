@@ -38,7 +38,8 @@ function build() {
   const opts = (pairs) => [...new Set(pairs.flat().filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
   const rs = live();
   box.innerHTML = `
-    <input type="search" id="q-text" placeholder="和名・学名・地点名・個体番号などで検索" aria-label="検索">
+    <div class="grid2 qtop"><div><label class="f" for="q-text">キーワード</label><input type="search" id="q-text" placeholder="和名・学名・地点名・個体番号" aria-label="検索"></div>
+      <div><label class="f" for="q-genus">属名</label><input type="search" id="q-genus" list="dl-genus" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="例：Rosalia"></div></div>
     <div class="row" style="margin-top:8px">
       <button type="button" class="chip" id="q-unid" aria-pressed="false">同定待ち</button>
       <button type="button" class="chip" id="q-unp" aria-pressed="false">まだ印刷していない</button>
@@ -48,7 +49,6 @@ function build() {
         <div><label class="f" for="q-order">目</label><input type="text" id="q-order" list="dl-order" placeholder="コウチュウ目 / Coleoptera" autocomplete="off"></div>
         <div><label class="f" for="q-family">科</label><input type="text" id="q-family" list="dl-family" placeholder="和名でも学名でも" autocomplete="off"></div>
         <div><label class="f" for="q-subfamily">亜科</label><input type="text" id="q-subfamily" list="dl-sub" autocomplete="off"></div>
-        <div><label class="f" for="q-genus">属</label><input type="text" id="q-genus" list="dl-genus" autocomplete="off" autocapitalize="off"></div>
         <div><label class="f" for="q-from">この日から</label><input type="date" id="q-from"></div>
         <div><label class="f" for="q-to">この日まで</label><input type="date" id="q-to"></div>
         <div><label class="f" for="q-method">採集方法</label><select id="q-method"><option value="">すべて</option>${[...S.settings.methods, 'その他'].map(m => `<option>${esc(m)}</option>`).join('')}</select></div>
@@ -78,7 +78,7 @@ function build() {
 async function results() {
   freeUrls();
   const list = live().filter(matches).sort((a, b) => ((b.date || '') + (b.time || '')).localeCompare((a.date || '') + (a.time || '')));
-  const n = ['order', 'family', 'subfamily', 'genus', 'from', 'to', 'method', 'recorder', 'type'].filter(k => Q[k]).length;
+  const n = ['order', 'family', 'subfamily', 'from', 'to', 'method', 'recorder', 'type'].filter(k => Q[k]).length;
   $('#q-n').textContent = n ? `（${n}つ指定中）` : '';
   $('#q-sum').textContent = `${list.length}件`;
   $('#listCount').textContent = `全${live().length}件`;

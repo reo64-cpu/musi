@@ -1,4 +1,5 @@
 // 種ごとのまとめ（自分の目録）と、年ごとの集計
+import { splitSci } from './sciname.js';
 import { romanDate, coordText, litMonths } from './format.js';
 import { TILE_URL, ATTRIBUTION } from './tiles.js';
 import { $, $$, esc, S, live, speciesKey, recordRow, fillThumbs, freeUrls, openSheet, familyColor } from './ui.js';
@@ -6,7 +7,7 @@ import { openRename } from './rename.js';
 import { findReg, openReg } from './registry.js';
 import { litOfSpecies, openLit, litTitle, litWhen } from './lit.js';
 
-let q = '';
+let q = '', gq = '';
 let show = 'all'; // all | rec | reg（未記録）
 let miniMap = null;
 
@@ -63,13 +64,15 @@ export function speciesList() {
 export function renderSpecies() {
   const box = $('#sp');
   if (!$('#sp-q', box)) {
-    box.innerHTML = `<input type="search" id="sp-q" placeholder="種名・科名などで絞り込み" aria-label="種の絞り込み">
+    box.innerHTML = `<div class="grid2"><div><label class="f" for="sp-q">種名・科名など</label><input type="search" id="sp-q" placeholder="和名・学名・科名" aria-label="種の絞り込み"></div>
+      <div><label class="f" for="sp-g">属名</label><input type="search" id="sp-g" list="sp-dl-g" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="例：Rosalia"><datalist id="sp-dl-g"></datalist></div></div>
       <div class="row" style="margin:10px 0"><button type="button" class="btn sm pri" id="sp-add">種を登録</button><button type="button" class="btn sm" id="sp-year">年ごとの集計</button></div>
       <div class="seg" id="sp-show" style="margin-bottom:6px">${[['all', 'すべて'], ['rec', '記録あり'], ['reg', '未記録']].map(([v, n]) => `<button type="button" data-v="${v}" aria-pressed="${show === v}">${n}</button>`).join('')}</div>
       <div id="sp-tree"></div>`;
     $('#sp-add').onclick = () => openReg({}, { onSaved: () => renderSpecies() });
     $$('#sp-show button').forEach(b => b.onclick = () => { show = b.dataset.v; $$('#sp-show button').forEach(x => x.setAttribute('aria-pressed', x === b)); tree(); });
     $('#sp-q').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); tree(); });
+    $('#sp-g').addEventListener('input', e => { gq = e.target.value.trim().toLowerCase(); tree(); });
     $('#sp-year').onclick = openYears;
   }
   tree();
@@ -80,8 +83,10 @@ function tree() {
   const nReg = list.filter(s => !s.n).length;
   $('#spCount').textContent = `${list.length - nReg}種${nReg ? `（ほかに未記録${nReg}種）` : ''}`;
   if (show === 'rec') list = list.filter(s => s.n); else if (show === 'reg') list = list.filter(s => !s.n);
+  $('#sp-dl-g').innerHTML = [...new Set(list.map(s => splitSci(s.name_sci).genus).filter(Boolean))].sort().map(g => `<option value="${esc(g)}">`).join('');
+  if (gq) list = list.filter(s => splitSci(s.name_sci).genus.toLowerCase() === gq);
   if (q) list = list.filter(s => [s.name_ja, s.name_sci, s.order, s.order_sci, s.family, s.family_sci, s.subfamily, s.subfamily_sci].some(v => (v || '').toLowerCase().includes(q)));
-  if (!list.length) { $('#sp-tree').innerHTML = `<p class="empty">${show === 'reg' && !q ? '未記録の種はありません。「種を登録」で、まだ採っていない種を登録できます' : live().length || S.species.length ? '当てはまる種がありません' : 'まだ記録がありません'}</p>`; return; }
+  if (!list.length) { $('#sp-tree').innerHTML = `<p class="empty">${show === 'reg' && !q && !gq ? '未記録の種はありません。「種を登録」で、まだ採っていない種を登録できます' : live().length || S.species.length ? '当てはまる種がありません' : 'まだ記録がありません'}</p>`; return; }
   // 目 → 科 → 亜科
   const sortKey = s => [s.order_sci || s.order || '~', s.family_sci || s.family || '~', s.subfamily_sci || s.subfamily || '~', s.name_sci || s.name_ja].join('|');
   list.sort((a, b) => sortKey(a).localeCompare(sortKey(b)));

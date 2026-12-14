@@ -1,5 +1,6 @@
 // 種の登録（採集する前から種の情報を入れておく）
 // 登録した種は記録の数に入らない。初めて記録したとき、登録した情報が記録に入る（同期）
+import { sciInputs, bindSci } from './sciname.js';
 import * as db from './db.js';
 import { $, $$, esc, S, live, stamp, clean, toast, ask, openSheet, ORDERS, speciesKey } from './ui.js';
 
@@ -43,7 +44,7 @@ export function openReg(entry = {}, { onSaved } = {}) {
     <p class="note">まだ記録していない種も登録できます。登録しても記録の数には入りません。初めてこの種を記録すると、ここに入れた分類が記録に自動で入ります。</p>
     <div class="flags"><button type="button" class="chip" id="g-noja" aria-pressed="${!!w.no_ja}">和名なし</button></div>
     <label class="f" for="g-name_ja">和名</label><input type="text" id="g-name_ja" autocomplete="off">
-    <label class="f" for="g-name_sci">学名</label><input type="text" id="g-name_sci" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：Rosalia batesi">
+    ${sciInputs('g')}
     <div class="grid2">
       ${['order', 'family', 'subfamily'].map(t => { const n = { order: '目', family: '科', subfamily: '亜科' }[t]; return `
       <div><label class="f" for="g-${t}_ja">${n}（和名）</label><input type="text" id="g-${t}_ja" list="g-dl-${t}-ja" autocomplete="off">${dl(`g-dl-${t}-ja`, lists[t], 0)}</div>
@@ -55,6 +56,7 @@ export function openReg(entry = {}, { onSaved } = {}) {
     <div id="g-lit"></div>
     <button type="button" class="btn" id="g-litadd">${isNew ? '保存して、この種の文献記録を追加' : 'この種の文献記録を追加'}</button>
     <div class="sh-foot"><button type="button" class="btn pri" id="g-ok">保存</button>${isNew ? '' : '<button type="button" class="btn dng" id="g-del">登録を削除</button>'}</div>`, { save: '保存' });
+  bindSci('g', el);
   for (const k of [...TAXA, 'memo']) $('#g-' + k, el).value = w[k] || '';
   const nj = $('#g-name_ja', el);
   const refresh = () => {

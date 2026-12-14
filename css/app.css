@@ -422,3 +422,4 @@ html[data-mode=night] .me-arrow circle { fill: #e9eef5; }
 html[data-mode=red] .me-cone { background: conic-gradient(from -28deg, #ff3b2f55 0 56deg, transparent 56deg); }
 html[data-mode=red] .me-arrow circle { fill: #000; stroke: #ff3b2f; stroke-width: 2; }
 html[data-mode=red] .me-arrow path { fill: #ff3b2f; stroke: #ff3b2f; }
+.sci2 input { font-style: italic; font-family: Georgia, "Noto Serif", serif; }

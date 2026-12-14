@@ -13,6 +13,7 @@ import { renderSearch } from './search.js';
 import { renderSpecies } from './species.js';
 import { renderCalendar, openPlan } from './calendar.js';
 import { bulkRenameCard, openRename } from './rename.js';
+import { sciInputs, bindSci } from './sciname.js';
 import { startCursor, cursorActive, initCompass, meHtml, drawMe, startNav, drawNav } from './field.js';
 
 const TRASH_DAYS = 30;
@@ -27,6 +28,11 @@ async function start() {
   S.places = await db.getAll('places');
   S.species = await db.getAll('species');
   S.lit = (await db.getAll('lit')).map(upgradeLit);
+  // これまでの記録にも、学名を分けた属名・種小名を入れておく（1回だけ）
+  for (const st of ['records', 'lit', 'species']) {
+    const old = S[st].filter(o => !('epithet' in o));
+    if (old.length) await db.putMany(st, old);
+  }
   if (!S.settings.pinLayers) S.settings.pinLayers = { rec: S.settings.pinShow !== 'places', lit: true, place: S.settings.pinShow !== 'records' };
   Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav, recordSpecies, openLit });
   await purgeTrash();
@@ -382,8 +388,7 @@ async function openRecord(rec, isNew) {
     <h3>種名</h3>
     <div class="flags" role="group" aria-label="種名の状態"><button type="button" class="chip" id="f-noja" aria-pressed="false">和名なし</button><button type="button" class="chip" id="f-unid" aria-pressed="false">未同定</button></div>
     <div><label class="f" for="f-name_ja">和名</label><input type="text" id="f-name_ja" autocomplete="off" placeholder="打ち始めると過去の記録から候補が出ます"></div>
-    <div><label class="f" for="f-name_sci">学名</label><input type="text" id="f-name_sci" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：Rosalia batesi"></div>
-    <div class="note" id="f-genus"></div>
+    ${sciInputs('f')}
     <details id="f-taxa"><summary>分類（目・科・亜科）</summary>
       <div class="grid2">
         <div><label class="f" for="f-order_ja">目（和名）</label><input type="text" id="f-order_ja" autocomplete="off"></div>
@@ -450,6 +455,7 @@ async function openRecord(rec, isNew) {
   sh.hidden = false;
   $('.sh-body', sh).scrollTop = 0;
 
+  bindSci('f', sh);
   const fields = ['date', 'time', 'recorder', 'name_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci',
     'count', 'label_count', 'identifier', 'id_year', 'lat', 'lon', 'elevation_m', 'prefecture', 'city', 'locality', 'method_other',
     'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes'];
@@ -470,8 +476,6 @@ async function openRecord(rec, isNew) {
     $('#f-lc-wrap').style.visibility = W.record_type === '採集' ? 'visible' : 'hidden';
     $('#f-printed').hidden = W.record_type !== '採集';
     const nj = $('#f-name_ja'); nj.disabled = !!W.no_ja; nj.placeholder = W.no_ja ? '和名なし' : '打ち始めると過去の記録から候補が出ます';
-    const g = genusOf(W.name_sci);
-    $('#f-genus').textContent = g ? `属：${g}（学名から自動）` : '';
     $('#f-acc').textContent = W.gps_accuracy_m != null ? `GPSの精度 ${fmtAcc(W.gps_accuracy_m)}` : 'GPSの精度：なし（地図や手入力で決めた座標）';
     $('#f-acc').classList.toggle('bad', W.gps_accuracy_m != null && W.gps_accuracy_m > st.gpsWarn);
     $('#f-geonote').textContent = W.geo_pending ? (navigator.onLine ? '保存すると、標高と地名を国土地理院のデータから自動で入れます' : '電波が入ったら、標高と地名を自動で入れます') : '';
@@ -553,7 +557,7 @@ async function openRecord(rec, isNew) {
     }));
   };
   attachSuggest($('#f-name_ja'), q => q ? taxaItems(q) : []);
-  attachSuggest($('#f-name_sci'), q => q ? taxaItems(q) : []);
+  attachSuggest($('#f-genus'), q => q ? taxaItems(q) : []);
   const pairItems = (list, kj, ks) => q => {
     const ql = q.toLowerCase();
     return list.filter(([a, b]) => !q || (a || '').includes(q) || (b || '').toLowerCase().includes(ql))
