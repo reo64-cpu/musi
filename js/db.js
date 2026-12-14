@@ -51,9 +51,12 @@ const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); 
 export const getAll = store => tx(store, 'readonly', s => req(s.getAll()));
 export const get = (store, key) => tx(store, 'readonly', s => req(s.get(key)));
 const SCI_STORES = ['records', 'lit', 'species'];
-export const put = (store, val) => { if (SCI_STORES.includes(store)) setSciParts(val); return tx(store, 'readwrite', s => req(s.put(val))); };
+let putHook = null;
+export const setPutHook = f => { putHook = f; };
+const onPut = v => { setSciParts(v); if (putHook) try { putHook(v); } catch (e) { console.error(e); } };
+export const put = (store, val) => { if (SCI_STORES.includes(store)) onPut(val); return tx(store, 'readwrite', s => req(s.put(val))); };
 export const del = (store, key) => tx(store, 'readwrite', s => req(s.delete(key)));
-export const putMany = (store, vals) => { if (SCI_STORES.includes(store)) vals.forEach(setSciParts); return tx(store, 'readwrite', s => Promise.all(vals.map(v => req(s.put(v))))); };
+export const putMany = (store, vals) => { if (SCI_STORES.includes(store)) vals.forEach(onPut); return tx(store, 'readwrite', s => Promise.all(vals.map(v => req(s.put(v))))); };
 export const delMany = (store, keys) => tx(store, 'readwrite', s => Promise.all(keys.map(k => req(s.delete(k)))));
 
 // 設定

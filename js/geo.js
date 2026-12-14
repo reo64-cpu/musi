@@ -25,10 +25,14 @@ export async function elevation(lat, lon) {
 export async function fillRecord(r) {
   if (r.lat == null || r.lon == null) return false;
   let changed = false;
-  if (!r.place_manual) {
+  if (!r.place_manual || (!r.prefecture && !r.city)) {
     const g = await reverseGeocode(r.lat, r.lon);
-    if (g) { r.prefecture = g.prefecture; r.city = g.city; r.geo_hint = g.hint; changed = true; }
+    if (g) {
+      r.prefecture = g.prefecture; r.city = g.city; r.geo_hint = g.hint; r.place_manual = false; changed = true;
+      if (g.hint && (!r.locality || r.locality_auto)) { r.locality = g.hint; r.locality_auto = true; }
+    }
   }
+  r.geo_checked = `${r.lat},${r.lon}`;
   if (!r.elev_manual) {
     const e = await elevation(r.lat, r.lon);
     if (e != null) { r.elevation_m = e; changed = true; }

@@ -1,5 +1,6 @@
 // 種の登録（採集する前から種の情報を入れておく）
 // 登録した種は記録の数に入らない。初めて記録したとき、登録した情報が記録に入る（同期）
+import { linkTaxa } from './taxdict.js';
 import { sciInputs, bindSci } from './sciname.js';
 import * as db from './db.js';
 import { $, $$, esc, S, live, stamp, clean, toast, ask, openSheet, ORDERS, speciesKey } from './ui.js';
@@ -58,6 +59,7 @@ export function openReg(entry = {}, { onSaved } = {}) {
     <div class="sh-foot"><button type="button" class="btn pri" id="g-ok">保存</button>${isNew ? '' : '<button type="button" class="btn dng" id="g-del">登録を削除</button>'}</div>`, { save: '保存' });
   bindSci('g', el);
   for (const k of [...TAXA, 'memo']) $('#g-' + k, el).value = w[k] || '';
+  linkTaxa('g', el);
   const nj = $('#g-name_ja', el);
   const refresh = () => {
     nj.disabled = !!w.no_ja; nj.placeholder = w.no_ja ? '和名なし' : '例：ルリボシカミキリ';

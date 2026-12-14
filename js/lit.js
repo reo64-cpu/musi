@@ -1,4 +1,6 @@
 // 文献記録（論文・報告などに載っている記録）。自分の記録とは別に保存する
+import { coordInputs, bindCoord, coordError } from './coord.js';
+import { linkTaxa } from './taxdict.js';
 import { sciInputs, bindSci, splitSci } from './sciname.js';
 import * as db from './db.js';
 import { coordText, distance, parseLooseDate, litPeriod, ROMAN } from './format.js';
@@ -142,10 +144,7 @@ export function openLit(entry, keep = {}) {
       <div><label class="f" for="l-count">個体数（わかれば）</label><input type="number" id="l-count" inputmode="numeric" min="1"></div>
     </div>
     <h3>地図の位置</h3>
-    <div class="grid2">
-      <div><label class="f" for="l-lat">緯度（十進）</label><input type="number" id="l-lat" step="0.000001" inputmode="decimal"></div>
-      <div><label class="f" for="l-lon">経度（十進）</label><input type="number" id="l-lon" step="0.000001" inputmode="decimal"></div>
-    </div>
+    ${coordInputs('l')}
     <div class="seg" id="l-src" style="margin-top:8px"><button type="button" data-v="ref">文献に座標がある</button><button type="button" data-v="guess">地名から推定</button></div>
     <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="l-pick">地図で位置を選ぶ</button><span class="note" id="l-pos"></span></div>
     <h3>メモ</h3>
@@ -170,7 +169,7 @@ export function openLit(entry, keep = {}) {
     $('#l-ref_title', el).value = d.e.ref_title || ''; $('#l-ref_year', el).value = d.e.ref_year || ''; $('#l-ref_source', el).value = d.e.ref_source || '';
     w.authors = [...d.e.authors]; drawAuthors(); refView();
   };
-  bindSci('l', el); $('#l-genus', el).setAttribute('list', 'l-dl-genus');
+  bindSci('l', el); bindCoord('l', el); linkTaxa('l', el); $('#l-genus', el).setAttribute('list', 'l-dl-genus');
   const put = () => { drawAuthors(); refView(); for (const k of F) $('#l-' + k, el).value = w[k] || ''; $('#l-lat', el).value = w.lat ?? ''; $('#l-lon', el).value = w.lon ?? ''; refresh(); };
   const read = () => { for (const k of F) { const v = $('#l-' + k, el).value.trim(); w[k] = NUMF.includes(k) ? (v === '' ? '' : Number(v)) : v; } const la = $('#l-lat', el).value, lo = $('#l-lon', el).value; w.lat = la === '' ? null : +la; w.lon = lo === '' ? null : +lo; if (w.no_ja) w.name_ja = ''; };
   const refresh = () => {
@@ -200,7 +199,15 @@ export function openLit(entry, keep = {}) {
   }
   $('#l-noja', el).onclick = () => { w.no_ja = !w.no_ja; $('#l-noja', el).setAttribute('aria-pressed', w.no_ja); if (w.no_ja) $('#l-name_ja', el).value = ''; refresh(); };
   $$('#l-src button', el).forEach(b => b.onclick = () => { w.lat_src = b.dataset.v; refresh(); });
-  $('#l-lat', el).addEventListener('input', () => { read(); refresh(); }); $('#l-lon', el).addEventListener('input', () => { read(); refresh(); });
+  // 座標から都道府県・市区町村を入れる（どちらも空のときだけ。電波がなければ、保存後に電波が入ったとき）
+  const geoFill = async () => {
+    const la = $('#l-lat', el).value, lo = $('#l-lon', el).value, pe = $('#l-prefecture', el), ci = $('#l-city', el);
+    if (la === '' || lo === '' || !navigator.onLine || pe.value.trim() || ci.value.trim()) return;
+    try { const g = await reverseGeocode(+la, +lo); if (g && !pe.value.trim() && !ci.value.trim()) { pe.value = g.prefecture; ci.value = g.city; w.geo_checked = `${+la},${+lo}`; } } catch {}
+  };
+  let geoT = null;
+  const onCoord = () => { read(); refresh(); clearTimeout(geoT); geoT = setTimeout(geoFill, 700); };
+  $('#l-lat', el).addEventListener('input', onCoord); $('#l-lon', el).addEventListener('input', onCoord);
   $('#l-pick', el).onclick = () => {
     read(); sh.hidden = true;
     S.fn.startCursor({
@@ -209,12 +216,13 @@ export function openLit(entry, keep = {}) {
       onCancel: () => { sh.hidden = false; },
       actions: [{ label: 'この位置にする', cls: 'pri', fn: async p => {
         sh.hidden = false; w.lat = p.lat; w.lon = p.lon; if (w.lat_src === 'ref' && !$('#l-lat', el).value) w.lat_src = 'guess'; put();
-        if (navigator.onLine && !w.prefecture && !w.city) { try { const g = await reverseGeocode(p.lat, p.lon); if (g) { w.prefecture = g.prefecture; w.city = g.city; put(); } } catch {} }
+        geoFill();
       } }],
     });
   };
   put();
   const save = async () => {
+    const ce = coordError(el); if (ce) { toast(ce); return false; }
     read();
     if (!w.name_ja && !w.name_sci) { toast('和名か学名を入れてください'); return false; }
     w.authors = w.authors.map(a => a.trim()).filter(Boolean);

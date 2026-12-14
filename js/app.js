@@ -1,7 +1,9 @@
 // 採集記録 — 第1〜3段階
+import { coordInputs, bindCoord, coordError } from './coord.js';
+import { initTaxDict, learnTaxa, linkTaxa } from './taxdict.js';
 import * as db from './db.js';
 import { romanDate, labelDate, coordText, genusOf, specimenNo, parseSpecimenNo, today, nowTime, defaultRecordDate, distance, TRAP_METHODS } from './format.js';
-import { fillRecord } from './geo.js';
+import { fillRecord, reverseGeocode } from './geo.js';
 import { LAYERS, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, download, removeArea, cachedTileCount } from './tiles.js';
 import { makePhoto } from './photos.js';
 import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, speciesToCSV, litToCSV, csvToObjects } from './csv.js';
@@ -33,6 +35,7 @@ async function start() {
     const old = S[st].filter(o => !('epithet' in o));
     if (old.length) await db.putMany(st, old);
   }
+  await initTaxDict(); db.setPutHook(learnTaxa);
   if (!S.settings.pinLayers) S.settings.pinLayers = { rec: S.settings.pinShow !== 'places', lit: true, place: S.settings.pinShow !== 'records' };
   Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav, recordSpecies, openLit });
   await purgeTrash();
@@ -235,14 +238,17 @@ function openPlace(p) {
   <div class="sh-body">
     <p class="note">まだ行っていない「行ってみたい場所」を☆のピンで保存します。</p>
     <label class="f" for="c-name">名前</label><input type="text" id="c-name" value="${esc(w.name)}" placeholder="例：〇〇林道の奥">
-    <div class="grid2"><div><label class="f" for="c-lat">緯度</label><input type="number" id="c-lat" step="0.000001" value="${w.lat}"></div><div><label class="f" for="c-lon">経度</label><input type="number" id="c-lon" step="0.000001" value="${w.lon}"></div></div>
+    ${coordInputs('c')}
     <label class="f" for="c-memo">メモ</label><textarea id="c-memo" placeholder="行きたい理由、季節、アクセスなど">${esc(w.memo)}</textarea>
     <div class="sh-foot"><button type="button" class="btn pri" id="c-plan">この場所で予定を作る</button>${isNew ? '' : '<button type="button" class="btn dng" id="c-del">削除</button>'}</div>
   </div>`;
   sh.hidden = false;
+  bindCoord('c', sh); $('#c-lat').value = w.lat ?? ''; $('#c-lon').value = w.lon ?? '';
   const close = () => { sh.hidden = true; sh.innerHTML = ''; };
-  const read = () => { w.name = $('#c-name').value.trim(); w.memo = $('#c-memo').value; w.lat = +$('#c-lat').value; w.lon = +$('#c-lon').value; };
+  const num = v => v === '' ? NaN : +v;
+  const read = () => { w.name = $('#c-name').value.trim(); w.memo = $('#c-memo').value; w.lat = num($('#c-lat').value); w.lon = num($('#c-lon').value); };
   const save = async () => {
+    const ce = coordError(sh); if (ce) { toast(ce); return false; }
     read();
     if (!Number.isFinite(w.lat) || !Number.isFinite(w.lon)) { toast('緯度と経度を入れてください'); return false; }
     w.updated_at = stamp();
@@ -311,7 +317,7 @@ function newRecord(over = {}) {
     id: db.newId('R'), record_type: '採集', date: today(d), time: nowTime(d), recorder: st.recorders[0] || '',
     name_ja: '', name_sci: '', order_ja: '', order_sci: '', family_ja: '', family_sci: '', subfamily_ja: '', subfamily_sci: '',
     unidentified: false, no_ja: false, sex: '', count: 1, label_count: 1, specimen_nos: [], identifier: st.recorders[0] || '', id_year: String(d.getFullYear()),
-    lat: null, lon: null, gps_accuracy_m: null, elevation_m: null, prefecture: '', city: '', locality: '', geo_hint: '',
+    lat: null, lon: null, gps_accuracy_m: null, elevation_m: null, prefecture: '', city: '', locality: '', locality_auto: false, geo_hint: '',
     method: '', method_other: '', trap_set_date: '', trap_collect_date: '', trap_due_date: '', notes: '', label_printed_data: false, label_printed_id: false,
     photos: [], photo_main: 0, place_manual: false, elev_manual: false, geo_pending: true,
     created_at: stamp(d), updated_at: stamp(d), deleted_at: null, _dateAuto: true, ...over,
@@ -319,7 +325,7 @@ function newRecord(over = {}) {
 }
 // この場所で続けて記録
 function continueFrom(r) {
-  const keep = ['record_type', 'date', 'recorder', 'identifier', 'id_year', 'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'prefecture', 'city', 'locality', 'geo_hint',
+  const keep = ['record_type', 'date', 'recorder', 'identifier', 'id_year', 'lat', 'lon', 'gps_accuracy_m', 'elevation_m', 'prefecture', 'city', 'locality', 'locality_auto', 'geo_hint',
     'method', 'method_other', 'trap_set_date', 'trap_collect_date', 'trap_due_date', 'place_manual', 'elev_manual', 'geo_pending'];
   const o = {}; keep.forEach(k => { o[k] = r[k]; });
   openRecord(newRecord({ ...o, _dateAuto: false }), true);
@@ -348,6 +354,8 @@ function attachSuggest(input, items) {
   const box = document.createElement('div'); box.className = 'sg-list'; box.hidden = true;
   input.parentElement.classList.add('sg'); input.parentElement.appendChild(box);
   const show = () => {
+    // 自動で入った欄（打っている欄ではない）では候補を出さない
+    if (document.activeElement !== input) { box.hidden = true; return; }
     const list = items(input.value.trim()).slice(0, 8);
     if (!list.length) { box.hidden = true; return; }
     box.innerHTML = list.map((it, i) => `<button type="button" data-i="${i}">${it.html}</button>`).join('');
@@ -416,9 +424,8 @@ async function openRecord(rec, isNew) {
 
     <h3>場所</h3>
     <div class="grid2">
-      <div><label class="f" for="f-lat">緯度（十進）</label><input type="number" id="f-lat" step="0.000001" inputmode="decimal"></div>
-      <div><label class="f" for="f-lon">経度（十進）</label><input type="number" id="f-lon" step="0.000001" inputmode="decimal"></div>
     </div>
+    ${coordInputs('f')}
     <div class="row" style="margin-top:6px"><span class="note" id="f-acc" style="flex:1"></span><button type="button" class="btn sm" id="f-here">現在地にする</button><button type="button" class="btn sm" id="f-mappos">地図で位置を直す</button></div>
     <div class="grid3">
       <div><label class="f" for="f-elevation_m">標高（m）</label><input type="number" id="f-elevation_m" inputmode="numeric"></div>
@@ -455,7 +462,7 @@ async function openRecord(rec, isNew) {
   sh.hidden = false;
   $('.sh-body', sh).scrollTop = 0;
 
-  bindSci('f', sh);
+  bindSci('f', sh); bindCoord('f', sh); linkTaxa('f', sh);
   const fields = ['date', 'time', 'recorder', 'name_ja', 'name_sci', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci',
     'count', 'label_count', 'identifier', 'id_year', 'lat', 'lon', 'elevation_m', 'prefecture', 'city', 'locality', 'method_other',
     'trap_set_date', 'trap_collect_date', 'trap_due_date', 'notes'];
@@ -502,6 +509,7 @@ async function openRecord(rec, isNew) {
       if (k === 'prefecture' || k === 'city') { W.place_manual = !!(W.prefecture || W.city); if (!W.place_manual) W.geo_pending = true; }
       if (k === 'elevation_m') { W.elev_manual = v != null; if (v == null) W.geo_pending = true; }
       if (k === 'lat' || k === 'lon') { W.gps_accuracy_m = null; W.geo_pending = true; }
+      if (k === 'locality') W.locality_auto = false;
       if (k === 'count') $('#f-label_count').value = W.label_count ?? '';
       refresh();
     });
@@ -622,6 +630,7 @@ async function openRecord(rec, isNew) {
     if (v) close();
   };
   const doSave = async () => {
+    const ce = coordError(sh); if (ce) return toast(ce);
     const r = await saveRecord();
     if (!r) return;
     close();
@@ -721,8 +730,18 @@ async function syncGeo() {
   if (syncing || !navigator.onLine) return;
   syncing = true;
   try {
-    for (const r of S.records.filter(x => x.geo_pending && !x.deleted_at)) {
-      try { await fillRecord(r); r.updated_at = stamp(); await db.put('records', clean(r)); } catch { break; }
+    const ck = r => `${r.lat},${r.lon}`;
+    // 座標があって地名が空の記録も、地名を入れる（同じ座標で調べ済みなら繰り返さない）
+    const needs = r => r.lat != null && r.lon != null && (r.geo_pending || (!r.prefecture && !r.city && r.geo_checked !== ck(r)));
+    for (const r of S.records.filter(x => !x.deleted_at && needs(x))) {
+      try { await fillRecord(r); r.updated_at = stamp(); await db.put('records', clean(r)); } catch { return; }
+    }
+    for (const e of S.lit.filter(x => x.lat != null && x.lon != null && !x.prefecture && !x.city && x.geo_checked !== ck(x))) {
+      try {
+        const g = await reverseGeocode(e.lat, e.lon);
+        if (g) { e.prefecture = g.prefecture; e.city = g.city; }
+        e.geo_checked = ck(e); e.updated_at = stamp(); await db.put('lit', { ...e });
+      } catch { return; }
     }
   } finally { syncing = false; }
   renderMarkers(); renderList();
