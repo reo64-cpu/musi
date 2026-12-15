@@ -90,7 +90,7 @@ export const PLACE_COLUMNS = ['id', 'name', 'lat', 'lon', 'memo', 'created_at', 
 const simpleCSV = (cols, list) => '\uFEFF' + [cols.join(','), ...list.map(o => cols.map(k => cell(o[k])).join(','))].join('\r\n') + '\r\n';
 export const SPECIES_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'genus', 'epithet', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'memo', 'created_at', 'updated_at'];
 export const speciesToCSV = list => simpleCSV(SPECIES_COLUMNS, list.map(o => ({ ...o, ...sciParts(o.name_sci), no_ja: o.no_ja ? 1 : 0 })));
-export const LIT_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'genus', 'epithet', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'prefecture', 'city', 'locality', 'lat', 'lon', 'lat_src', 'date_text', 'year', 'month', 'month_to', 'day', 'count', 'collector', 'ref', 'ref_title', 'authors', 'ref_year', 'ref_source', 'memo', 'created_at', 'updated_at'];
+export const LIT_COLUMNS = ['id', 'name_ja', 'no_ja', 'name_sci', 'genus', 'epithet', 'order_ja', 'order_sci', 'family_ja', 'family_sci', 'subfamily_ja', 'subfamily_sci', 'prefecture', 'city', 'locality', 'lat', 'lon', 'lat_src', 'date_text', 'year', 'month', 'month_to', 'day', 'count', 'collector', 'ref', 'ref_title', 'authors', 'ref_year', 'ref_journal', 'ref_issue', 'ref_pages', 'ref_source', 'memo', 'created_at', 'updated_at'];
 export const litToCSV = list => simpleCSV(LIT_COLUMNS, list.map(o => ({ ...o, authors: (o.authors || []).join('; '), no_ja: o.no_ja ? 1 : 0, ...sciParts(o.name_sci) })));
 export const plansToCSV = list => simpleCSV(PLAN_COLUMNS, list);
 export const placesToCSV = list => simpleCSV(PLACE_COLUMNS, list);

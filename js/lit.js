@@ -20,11 +20,31 @@ export function composeRef(e) {
   const body = [e.ref_title, e.ref_source].filter(Boolean).join('. ');
   return [head, body].filter(Boolean).join(' ') || '';
 }
+// 掲載誌：巻号・ページの前までを誌名とする（例：「月刊むし 230: 12–15」→「月刊むし」）
+export const journalOf = src => { const t = String(src || '').trim(); const m = t.match(/^(.*?)[\s,，、]*(?:\(|（|第?\s*\d|vol\.?\s*\d|no\.?\s*\d)/i); return (m && m[1].trim()) || t; };
+// 「月刊むし 230: 12–15」→ 掲載誌「月刊むし」・号数「230」・ページ「12–15」
+export function splitSource(src) {
+  const t = String(src || '').trim();
+  if (!t) return { journal: '', issue: '', pages: '' };
+  const journal = journalOf(t);
+  const rest = t.slice(journal.length).replace(/^[\s,，、.]+/, '');
+  let issue = rest, pages = '';
+  const m = rest.match(/^(.*?)\s*[:：]\s*(.*)$/);
+  if (m) { issue = m[1]; pages = m[2]; }
+  else { const k = rest.lastIndexOf(','); if (k > 0) { issue = rest.slice(0, k); pages = rest.slice(k + 1); } }
+  return { journal, issue: issue.trim(), pages: pages.replace(/^p{1,2}\.\s*/, '').trim() };
+}
+export function composeSource(e) {
+  const j = (e.ref_journal || '').trim(), i = (e.ref_issue || '').trim(), p = (e.ref_pages || '').trim();
+  return [j, i].filter(Boolean).join(' ') + (p ? ((j || i) ? ': ' : '') + p : '');
+}
 // 古い形式（文献を1行で入れていたもの）を読み替える
 export function upgradeLit(e) {
   if (!Array.isArray(e.authors)) e.authors = typeof e.authors === 'string' && e.authors ? e.authors.split(/\s*;\s*/).filter(Boolean) : [];
   if (!e.ref_title && !e.authors.length && e.ref) e.ref_title = e.ref;
   if (e.ref_title == null) e.ref_title = ''; if (e.ref_year == null) e.ref_year = ''; if (e.ref_source == null) e.ref_source = '';
+  if (e.ref_journal == null && e.ref_issue == null && e.ref_pages == null) { const s = splitSource(e.ref_source); e.ref_journal = s.journal; e.ref_issue = s.issue; e.ref_pages = s.pages; }
+  for (const k of ['ref_journal', 'ref_issue', 'ref_pages']) if (e[k] == null) e[k] = String(e[k] ?? '');
   return e;
 }
 export const litWhen = e => e.date_text || litPeriod(e);
@@ -90,7 +110,7 @@ export function openLit(entry, keep = {}) {
   // 開いた画面（地図で位置を選んだあとも、保存したらここへ戻る）
   const back = keep._from || S.view; delete keep._from;
   const goBack = () => { if (S.view !== back) S.fn.show(back); };
-  const w = { id: db.newId('L'), authors: [], ref_title: '', ref_year: '', ref_source: '', name_ja: '', no_ja: false, name_sci: '', order_ja: '', order_sci: '', family_ja: '', family_sci: '', subfamily_ja: '', subfamily_sci: '',
+  const w = { id: db.newId('L'), authors: [], ref_title: '', ref_year: '', ref_source: '', ref_journal: '', ref_issue: '', ref_pages: '', name_ja: '', no_ja: false, name_sci: '', order_ja: '', order_sci: '', family_ja: '', family_sci: '', subfamily_ja: '', subfamily_sci: '',
     prefecture: '', city: '', locality: '', lat: null, lon: null, lat_src: 'ref', date_text: '', year: '', month: '', month_to: '', day: '', count: '', collector: '', ref: '', memo: '', created_at: stamp(), ...keep, ...(entry || {}) };
   upgradeLit(w); w.authors = [...w.authors];
   const pairs = (ja, sci) => { const m = new Map(); for (const x of [...live(), ...S.species, ...S.lit]) if (x[ja] || x[sci]) m.set(x[ja] + '|' + x[sci], [x[ja], x[sci]]); return [...m.values()]; };
@@ -103,10 +123,11 @@ export function openLit(entry, keep = {}) {
   // よく使うものから並べる
   const byFreq = arr => { const m = new Map(); arr.filter(Boolean).forEach(v => m.set(v, (m.get(v) || 0) + 1)); return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja')).map(x => x[0]); };
   const authorsAll = byFreq(S.lit.flatMap(e => upgradeLit({ ...e }).authors.map(a => a.trim())));
-  // 掲載誌：巻号・ページの前までを誌名とする（例：「月刊むし 230: 12–15」→「月刊むし」）
-  const journalOf = src => { const t = String(src || '').trim(); const m = t.match(/^(.*?)[\s,，、]*(?:\(|（|第?\s*\d|vol\.?\s*\d|no\.?\s*\d)/i); return (m && m[1].trim()) || t; };
-  const journals = byFreq(S.lit.map(e => journalOf(e.ref_source)));
-  const sources = byFreq(S.lit.map(e => String(e.ref_source || '').trim()));
+  const litU = S.lit.map(e => upgradeLit({ ...e }));
+  const journals = byFreq(litU.map(e => e.ref_journal.trim()));
+  // 号数は、掲載誌ごとに（掲載誌が空ならすべて）
+  const issuesOf = j => { const l = litU.filter(e => e.ref_issue.trim() && (!j || e.ref_journal.trim() === j)).map(e => e.ref_issue.trim()); return [...new Set(l)].sort((a, b) => a.localeCompare(b, 'ja', { numeric: true })); };
+  const years = [...new Set(litU.map(e => String(e.ref_year || '')).filter(Boolean))].sort().reverse();
   const locs = [...new Set([...S.lit, ...live()].map(e => e.locality).filter(Boolean))];
   const { el, close } = openSheet(isNew ? '文献記録を追加' : '文献記録', `
     <p class="note">論文・報告・図鑑などに載っている記録です。自分の記録（採集・観察）とは別に保存し、件数にも入りません。地図では「文」の四角いピンで表示します。</p>
@@ -129,12 +150,15 @@ export function openLit(entry, keep = {}) {
     <div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="l-auadd">＋ 著者を追加</button>
     ${authorsAll.length ? `<select id="l-ausel" aria-label="これまでの著者から選ぶ" style="flex:1;width:auto"><option value="">これまでの著者から選ぶ</option>${authorsAll.map(a => `<option>${esc(a)}</option>`).join('')}</select>` : ''}</div>
     <div class="grid2">
-      <div><label class="f" for="l-ref_year">発行年</label><input type="number" id="l-ref_year" inputmode="numeric" min="1700" max="2100"></div>
+      <div><label class="f" for="l-ref_year">発行年</label><input type="number" id="l-ref_year" list="l-dl-year" inputmode="numeric" min="1700" max="2100"><datalist id="l-dl-year">${years.map(y => `<option value="${esc(y)}">`).join('')}</datalist></div>
     </div>
-    <div>
-      <div><label class="f" for="l-ref_source">掲載誌・巻号・ページ</label><input type="text" id="l-ref_source" list="l-dl-src" autocomplete="off" placeholder="例：月刊むし 230: 12–15"><datalist id="l-dl-src">${sources.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
+    <label class="f" for="l-ref_journal">掲載誌</label><input type="text" id="l-ref_journal" list="l-dl-jn" autocomplete="off" placeholder="例：月刊むし"><datalist id="l-dl-jn">${journals.map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+    ${journals.length ? `<select id="l-jsel" aria-label="これまでの掲載誌から選ぶ" style="margin-top:6px"><option value="">これまでの掲載誌から選ぶ（${journals.length}誌）</option>${journals.map(j => `<option>${esc(j)}</option>`).join('')}</select>` : ''}
+    <div class="grid2">
+      <div><label class="f" for="l-ref_issue">号数（巻・号）</label><input type="text" id="l-ref_issue" list="l-dl-is" autocomplete="off" placeholder="例：230 / 45(3)"><datalist id="l-dl-is"></datalist>
+        <select id="l-isel" aria-label="これまでの号数から選ぶ" style="margin-top:6px"></select></div>
+      <div><label class="f" for="l-ref_pages">ページ</label><input type="text" id="l-ref_pages" autocomplete="off" inputmode="text" placeholder="例：12–15"></div>
     </div>
-    ${journals.length ? `<select id="l-jsel" aria-label="これまでの掲載誌から選ぶ" style="margin-top:6px"><option value="">これまでの掲載誌から選ぶ（${journals.length}誌）</option>${journals.map(j => `<option>${esc(j)}</option>`).join('')}</select><p class="note">誌名が入るので、続けて巻号とページを入れてください。</p>` : ''}
     <p class="note" id="l-refview"></p>
     <h3>産地</h3>
     <div class="grid2">
@@ -161,7 +185,7 @@ export function openLit(entry, keep = {}) {
     <textarea id="l-memo" placeholder="個体数、雌雄、環境、文献の中の図版番号など"></textarea>
     <div class="sh-foot"><button type="button" class="btn pri" id="l-ok">保存</button><button type="button" class="btn" id="l-next">保存して同じ文献で続けて追加</button>${isNew ? '' : '<button type="button" class="btn dng" id="l-del">削除</button>'}</div>`, { save: '保存' });
   const sh = el.closest('.sheet') || $('#sheet');
-  const F = [...TAXA, 'prefecture', 'city', 'locality', 'date_text', 'collector', 'ref_title', 'ref_year', 'ref_source', 'memo', 'year', 'month', 'month_to', 'day', 'count'];
+  const F = [...TAXA, 'prefecture', 'city', 'locality', 'date_text', 'collector', 'ref_title', 'ref_year', 'ref_journal', 'ref_issue', 'ref_pages', 'memo', 'year', 'month', 'month_to', 'day', 'count'];
   const NUMF = ['year', 'month', 'month_to', 'day', 'count', 'ref_year'];
   // 著者の欄（何人でも）
   const drawAuthors = () => {
@@ -170,7 +194,7 @@ export function openLit(entry, keep = {}) {
     $$('.l-au', el).forEach(inp => inp.addEventListener('input', () => { w.authors[+inp.dataset.i] = inp.value; refView(); }));
     $$('[data-aurm]', el).forEach(b => b.onclick = () => { w.authors.splice(+b.dataset.aurm, 1); drawAuthors(); refView(); });
   };
-  const refView = () => { const r = composeRef({ ...w, ref_title: $('#l-ref_title', el).value.trim(), ref_year: $('#l-ref_year', el).value, ref_source: $('#l-ref_source', el).value.trim(), authors: w.authors.map(a => a.trim()) }); $('#l-refview', el).textContent = r ? `表記：${r}` : ''; };
+  const refView = () => { const r = composeRef({ ...w, ref_title: $('#l-ref_title', el).value.trim(), ref_year: $('#l-ref_year', el).value, ref_source: composeSource({ ref_journal: jIn.value, ref_issue: iIn.value, ref_pages: $('#l-ref_pages', el).value }), authors: w.authors.map(a => a.trim()) }); $('#l-refview', el).textContent = r ? `表記：${r}` : ''; };
   // これまでの著者から選ぶ：空いている欄があればそこへ、なければ欄を増やす
   const auSel = $('#l-ausel', el);
   if (auSel) auSel.onchange = () => {
@@ -180,24 +204,30 @@ export function openLit(entry, keep = {}) {
     if (i >= 0) w.authors[i] = a; else w.authors.push(a);
     drawAuthors(); refView();
   };
-  // これまでの掲載誌から選ぶ：誌名を入れ、巻号・ページを続けて打てるようにする
-  const jSel = $('#l-jsel', el);
+  // これまでの掲載誌・号数から選ぶ（号数の一覧は、入っている掲載誌のものに絞る）
+  const jIn = $('#l-ref_journal', el), iIn = $('#l-ref_issue', el), jSel = $('#l-jsel', el), iSel = $('#l-isel', el);
+  const fillIssues = () => {
+    const l = issuesOf(jIn.value.trim());
+    $('#l-dl-is', el).innerHTML = l.map(v => `<option value="${esc(v)}">`).join('');
+    iSel.innerHTML = `<option value="">${l.length ? `号数を選ぶ（${l.length}）` : '選べる号数なし'}</option>` + l.map(v => `<option>${esc(v)}</option>`).join('');
+    iSel.disabled = !l.length;
+  };
   if (jSel) jSel.onchange = () => {
     const j = jSel.value; jSel.value = ''; if (!j) return;
-    const src = $('#l-ref_source', el), rest = src.value.trim().slice(journalOf(src.value).length).trim();
-    src.value = j + ' ' + rest; refView();
-    src.focus(); src.setSelectionRange(src.value.length, src.value.length);
+    jIn.value = j; fillIssues(); refView();
   };
+  iSel.onchange = () => { const v = iSel.value; iSel.value = ''; if (!v) return; iIn.value = v; refView(); $('#l-ref_pages', el).focus(); };
+  jIn.addEventListener('input', fillIssues);
   $('#l-auadd', el).onclick = () => { w.authors.push(''); drawAuthors(); const l = $$('.l-au', el); l[l.length - 1].focus(); };
-  ['l-ref_title', 'l-ref_year', 'l-ref_source'].forEach(id => $('#' + id, el).addEventListener('input', refView));
+  ['l-ref_title', 'l-ref_year', 'l-ref_journal', 'l-ref_issue', 'l-ref_pages'].forEach(id => $('#' + id, el).addEventListener('input', refView));
   const docSel = $('#l-doc', el);
   if (docSel) docSel.onchange = () => {
     const d = docs[+docSel.value]; if (!d) return;
-    $('#l-ref_title', el).value = d.e.ref_title || ''; $('#l-ref_year', el).value = d.e.ref_year || ''; $('#l-ref_source', el).value = d.e.ref_source || '';
+    $('#l-ref_title', el).value = d.e.ref_title || ''; $('#l-ref_year', el).value = d.e.ref_year || ''; for (const k of ['ref_journal', 'ref_issue', 'ref_pages']) $('#l-' + k, el).value = d.e[k] || ''; fillIssues();
     w.authors = [...d.e.authors]; drawAuthors(); refView();
   };
   bindSci('l', el); bindCoord('l', el); linkTaxa('l', el); $('#l-genus', el).setAttribute('list', 'l-dl-genus');
-  const put = () => { drawAuthors(); refView(); for (const k of F) $('#l-' + k, el).value = w[k] || ''; $('#l-lat', el).value = w.lat ?? ''; $('#l-lon', el).value = w.lon ?? ''; refresh(); };
+  const put = () => { drawAuthors(); refView(); for (const k of F) $('#l-' + k, el).value = w[k] || ''; $('#l-lat', el).value = w.lat ?? ''; $('#l-lon', el).value = w.lon ?? ''; fillIssues(); refView(); refresh(); };
   const read = () => { for (const k of F) { const v = $('#l-' + k, el).value.trim(); w[k] = NUMF.includes(k) ? (v === '' ? '' : Number(v)) : v; } const la = $('#l-lat', el).value, lo = $('#l-lon', el).value; w.lat = la === '' ? null : +la; w.lon = lo === '' ? null : +lo; if (w.no_ja) w.name_ja = ''; };
   const refresh = () => {
     const nj = $('#l-name_ja', el); nj.disabled = !!w.no_ja; nj.placeholder = w.no_ja ? '和名なし' : '例：ルリボシカミキリ';
@@ -253,6 +283,7 @@ export function openLit(entry, keep = {}) {
     read();
     if (!w.name_ja && !w.name_sci) { toast('和名か学名を入れてください'); return false; }
     w.authors = w.authors.map(a => a.trim()).filter(Boolean);
+    w.ref_source = composeSource(w);
     w.ref = composeRef(w);
     if (w.month_to && !w.month) { toast('期間のときは、始まりの月も選んでください'); return false; }
     if ((w.lat == null) !== (w.lon == null) || (w.lat != null && (!Number.isFinite(w.lat) || !Number.isFinite(w.lon)))) { toast('緯度と経度は両方入れるか、両方空にしてください'); return false; }
@@ -268,7 +299,7 @@ export function openLit(entry, keep = {}) {
     if (!(await save())) return;
     close(); toast('保存しました。同じ文献・産地で次の種を入れてください');
     goBack();
-    openLit(null, { _from: back, ref_title: w.ref_title, authors: [...w.authors], ref_year: w.ref_year, ref_source: w.ref_source, prefecture: w.prefecture, city: w.city, locality: w.locality, date_text: w.date_text, year: w.year, month: w.month, month_to: w.month_to, day: w.day, collector: w.collector, lat: w.lat, lon: w.lon, lat_src: w.lat_src });
+    openLit(null, { _from: back, ref_title: w.ref_title, authors: [...w.authors], ref_year: w.ref_year, ref_journal: w.ref_journal, ref_issue: w.ref_issue, ref_pages: w.ref_pages, ref_source: w.ref_source, prefecture: w.prefecture, city: w.city, locality: w.locality, date_text: w.date_text, year: w.year, month: w.month, month_to: w.month_to, day: w.day, collector: w.collector, lat: w.lat, lon: w.lon, lat_src: w.lat_src });
   };
   if (!isNew) $('#l-del', el).onclick = async () => {
     const v = await ask('文献記録を削除しますか？', `<p>${esc(litTitle(w))}</p>`, [{ label: 'やめる', value: false }, { label: '削除', value: true, cls: 'dng' }]);
