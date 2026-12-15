@@ -1,37 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <clipPath id="rr"><rect width="512" height="512" rx="116"/></clipPath>
-    <clipPath id="abd"><path d="M256 214 C 292 214 296 250 294 290 C 292 330 276 364 256 372 C 236 364 220 330 218 290 C 216 250 220 214 256 214 Z"/></clipPath>
+    <clipPath id="wc"><path d="M0 0 C 18 4 30 50 30 100 C 30 136 18 154 4 154 C -10 154 -22 130 -22 92 C -22 50 -12 6 0 0 Z"/></clipPath>
+    <g id="wing">
+      <path d="M0 0 C 18 4 30 50 30 100 C 30 136 18 154 4 154 C -10 154 -22 130 -22 92 C -22 50 -12 6 0 0 Z" fill="#8a5527"/>
+      <g clip-path="url(#wc)" fill="#fff6e6"><circle cx="0.0" cy="30" r="4.1"/><circle cx="-6.6" cy="46" r="4.1"/><circle cx="7.9" cy="50" r="4.5"/><circle cx="1.3" cy="64" r="4.9"/><circle cx="-9.2" cy="70" r="4.1"/><circle cx="13.2" cy="74" r="4.9"/><circle cx="-2.6" cy="86" r="5.7"/><circle cx="10.6" cy="94" r="5.3"/><circle cx="-11.9" cy="96" r="4.9"/><circle cx="19.8" cy="102" r="4.9"/><circle cx="2.6" cy="108" r="6.1"/><circle cx="-7.9" cy="118" r="5.7"/><circle cx="14.5" cy="120" r="5.7"/><circle cx="-15.8" cy="124" r="4.5"/><circle cx="5.3" cy="132" r="5.7"/><circle cx="19.8" cy="132" r="4.5"/><circle cx="-4.0" cy="140" r="4.9"/><circle cx="11.9" cy="142" r="4.5"/><circle cx="-10.6" cy="104" r="3.3"/><circle cx="22.4" cy="86" r="3.7"/><circle cx="-1.3" cy="48" r="2.9"/><circle cx="17.2" cy="60" r="3.3"/></g>
+      <g fill="none" stroke="#4e2c12" stroke-width="2.6" stroke-linecap="round" clip-path="url(#wc)">
+        <path d="M2 4 C 10 50 14 100 12 154"/><path d="M-3 10 C -10 60 -12 100 -9 152"/><path d="M-6 98 L 14 94"/>
+      </g>
+      <path d="M0 0 C 18 4 30 50 30 100 C 30 136 18 154 4 154 C -10 154 -22 130 -22 92 C -22 50 -12 6 0 0 Z" fill="none" stroke="#4e2c12" stroke-width="3"/>
+    </g>
   </defs>
   <g clip-path="url(#rr)">
   <rect width="512" height="512" fill="#12878b"/>
   <path d="M256 468 C 212 400 104 342 104 236 A152 152 0 1 1 408 236 C 408 342 300 400 256 468 Z" fill="#0c6669" transform="translate(0 12)"/>
   <path d="M256 468 C 212 400 104 342 104 236 A152 152 0 1 1 408 236 C 408 342 300 400 256 468 Z" fill="#ffffff"/>
-  <!-- 脚 -->
-  <g stroke="#1d2226" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M230 184 l-32 -20 l-6 -26"/><path d="M282 184 l32 -20 l6 -26"/>
-    <path d="M224 206 l-44 6 l-14 24"/><path d="M288 206 l44 6 l14 24"/>
-    <path d="M230 228 l-38 36 l-4 40"/><path d="M282 228 l38 36 l4 40"/>
+  <!-- 斑点のある翅をもつハエ（上から見た姿・左右対称） -->
+  <g transform="translate(0 26)">
+  <g stroke="#b8692b" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M236 196 l-30 -18 l-8 -22"/><path d="M276 196 l30 -18 l8 -22"/>
+    <path d="M232 222 l-40 10 l-12 22"/><path d="M280 222 l40 10 l12 22"/>
+    <path d="M238 246 l-30 40 l-2 34"/><path d="M274 246 l30 40 l2 34"/>
   </g>
-  <path d="M188 290 l-4 24" stroke="#f0a030" stroke-width="13" stroke-linecap="round"/>
-  <path d="M324 290 l4 24" stroke="#f0a030" stroke-width="13" stroke-linecap="round"/>
-  <!-- 腹：黒、先はオレンジの毛 -->
-  <g clip-path="url(#abd)">
-    <rect x="200" y="200" width="112" height="180" fill="#1d2226"/>
-    <rect x="200" y="300" width="112" height="80" fill="#f0a030"/>
-    <rect x="200" y="320" width="112" height="6" fill="#1d2226"/>
-    <rect x="200" y="344" width="112" height="6" fill="#1d2226"/>
+  <g stroke="#3b2414" stroke-width="9" stroke-linecap="round" fill="none">
+    <path d="M198 156 l-3 -8"/><path d="M314 156 l3 -8"/><path d="M206 320 l-1 8"/><path d="M306 320 l1 8"/>
   </g>
-  <!-- 翅（煙色・腹の上にたたむ） -->
-  <ellipse cx="240" cy="280" rx="16" ry="72" transform="rotate(9 240 280)" fill="#6b7f88" opacity=".75"/>
-  <ellipse cx="272" cy="280" rx="16" ry="72" transform="rotate(-9 272 280)" fill="#6b7f88" opacity=".75"/>
-  <!-- 胸 -->
-  <ellipse cx="256" cy="198" rx="42" ry="36" fill="#1d2226"/>
-  <!-- 頭・大きな目 -->
-  <ellipse cx="256" cy="150" rx="40" ry="20" fill="#1d2226"/>
-  <circle cx="228" cy="146" r="19" fill="#4a5d66"/><circle cx="284" cy="146" r="19" fill="#4a5d66"/>
-  <circle cx="222" cy="140" r="5.5" fill="#ffffff"/><circle cx="290" cy="140" r="5.5" fill="#ffffff"/>
-  <!-- 口ひげ（黄色いふさふさ） -->
-  <path d="M238 146 C 238 132 244 124 256 120 C 268 124 274 132 274 146 C 270 140 266 142 262 136 C 260 142 252 142 250 136 C 246 142 242 140 238 146 Z" fill="#f5c84c"/>
+  <!-- 腹 -->
+  <ellipse cx="256" cy="284" rx="30" ry="46" fill="#4a2c18"/>
+  <g stroke="#7a5233" stroke-width="4" stroke-linecap="round"><path d="M232 272 H 280"/><path d="M234 294 H 278"/><path d="M240 314 H 272"/></g>
+  <!-- 翅（左右に広げる） -->
+  <use href="#wing" transform="translate(268 214) rotate(-38)"/>
+  <use href="#wing" transform="translate(244 214) scale(-1 1) rotate(-38)"/>
+  <!-- 胸：黄土色に黒い点 -->
+  <rect x="224" y="182" width="64" height="66" rx="26" fill="#b39352"/>
+  <g fill="#3e2a16">
+    <circle cx="242" cy="196" r="3.4"/><circle cx="270" cy="196" r="3.4"/>
+    <circle cx="234" cy="212" r="3.8"/><circle cx="278" cy="212" r="3.8"/>
+    <circle cx="248" cy="216" r="3"/><circle cx="264" cy="216" r="3"/>
+    <circle cx="240" cy="230" r="3.6"/><circle cx="272" cy="230" r="3.6"/>
+    <circle cx="256" cy="236" r="3"/><circle cx="250" cy="200" r="2.6"/><circle cx="262" cy="200" r="2.6"/>
+    <circle cx="228" cy="226" r="2.6"/><circle cx="284" cy="226" r="2.6"/>
+  </g>
+  <!-- 頭：大きな茶色の複眼、まん中に淡い額 -->
+  <ellipse cx="226" cy="158" rx="31" ry="23" fill="#8c4f24"/>
+  <ellipse cx="286" cy="158" rx="31" ry="23" fill="#8c4f24"/>
+  <ellipse cx="222" cy="168" rx="11" ry="6" fill="#5a3017"/><ellipse cx="290" cy="168" rx="11" ry="6" fill="#5a3017"/>
+  <ellipse cx="236" cy="152" rx="6" ry="4" fill="#5a3017"/><ellipse cx="276" cy="152" rx="6" ry="4" fill="#5a3017"/>
+  <path d="M246 142 H 266 L 262 178 H 250 Z" fill="#dcc391"/>
+  <path d="M250 142 l-6 -12 M262 142 l6 -12" stroke="#c77a35" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="218" cy="152" r="4" fill="#ffffff" opacity=".7"/><circle cx="294" cy="152" r="4" fill="#ffffff" opacity=".7"/>
+  </g>
   </g>
 </svg>
