@@ -1,5 +1,5 @@
 // オフラインで動かすためのサービスワーカー
-const VERSION = 'v3.8.0';
+const VERSION = 'v3.8.1';
 const APP = 'app-' + VERSION;
 const TILES = 'tiles-v1';
 // めったに変わらない大きなファイル（ライブラリ・フォント）。中身を変えたときだけ番号を上げる

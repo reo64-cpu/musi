@@ -100,7 +100,13 @@ export function openLit(entry, keep = {}) {
   // これまでに入れた文献（同じ表記は1つにまとめる）
   const docs = []; for (const e of S.lit) { const k = composeRef(upgradeLit({ ...e })); if (k && !docs.some(d => d.k === k)) docs.push({ k, e: upgradeLit({ ...e }) }); }
   docs.sort((a, b) => a.k.localeCompare(b.k));
-  const authorsAll = [...new Set(S.lit.flatMap(e => upgradeLit({ ...e }).authors))].sort();
+  // よく使うものから並べる
+  const byFreq = arr => { const m = new Map(); arr.filter(Boolean).forEach(v => m.set(v, (m.get(v) || 0) + 1)); return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja')).map(x => x[0]); };
+  const authorsAll = byFreq(S.lit.flatMap(e => upgradeLit({ ...e }).authors.map(a => a.trim())));
+  // 掲載誌：巻号・ページの前までを誌名とする（例：「月刊むし 230: 12–15」→「月刊むし」）
+  const journalOf = src => { const t = String(src || '').trim(); const m = t.match(/^(.*?)[\s,，、]*(?:\(|（|第?\s*\d|vol\.?\s*\d|no\.?\s*\d)/i); return (m && m[1].trim()) || t; };
+  const journals = byFreq(S.lit.map(e => journalOf(e.ref_source)));
+  const sources = byFreq(S.lit.map(e => String(e.ref_source || '').trim()));
   const locs = [...new Set([...S.lit, ...live()].map(e => e.locality).filter(Boolean))];
   const { el, close } = openSheet(isNew ? '文献記録を追加' : '文献記録', `
     <p class="note">論文・報告・図鑑などに載っている記録です。自分の記録（採集・観察）とは別に保存し、件数にも入りません。地図では「文」の四角いピンで表示します。</p>
@@ -120,11 +126,15 @@ export function openLit(entry, keep = {}) {
     <label class="f">著者</label>
     <div id="l-authors"></div>
     <datalist id="l-dl-au">${authorsAll.map(a => `<option value="${esc(a)}">`).join('')}</datalist>
-    <button type="button" class="btn sm" id="l-auadd" style="margin-top:6px">＋ 著者を追加</button>
+    <div class="row" style="margin-top:6px"><button type="button" class="btn sm" id="l-auadd">＋ 著者を追加</button>
+    ${authorsAll.length ? `<select id="l-ausel" aria-label="これまでの著者から選ぶ" style="flex:1;width:auto"><option value="">これまでの著者から選ぶ</option>${authorsAll.map(a => `<option>${esc(a)}</option>`).join('')}</select>` : ''}</div>
     <div class="grid2">
       <div><label class="f" for="l-ref_year">発行年</label><input type="number" id="l-ref_year" inputmode="numeric" min="1700" max="2100"></div>
-      <div><label class="f" for="l-ref_source">掲載誌・巻号・ページ</label><input type="text" id="l-ref_source" autocomplete="off" placeholder="例：月刊むし 230: 12–15"></div>
     </div>
+    <div>
+      <div><label class="f" for="l-ref_source">掲載誌・巻号・ページ</label><input type="text" id="l-ref_source" list="l-dl-src" autocomplete="off" placeholder="例：月刊むし 230: 12–15"><datalist id="l-dl-src">${sources.map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
+    </div>
+    ${journals.length ? `<select id="l-jsel" aria-label="これまでの掲載誌から選ぶ" style="margin-top:6px"><option value="">これまでの掲載誌から選ぶ（${journals.length}誌）</option>${journals.map(j => `<option>${esc(j)}</option>`).join('')}</select><p class="note">誌名が入るので、続けて巻号とページを入れてください。</p>` : ''}
     <p class="note" id="l-refview"></p>
     <h3>産地</h3>
     <div class="grid2">
@@ -161,6 +171,23 @@ export function openLit(entry, keep = {}) {
     $$('[data-aurm]', el).forEach(b => b.onclick = () => { w.authors.splice(+b.dataset.aurm, 1); drawAuthors(); refView(); });
   };
   const refView = () => { const r = composeRef({ ...w, ref_title: $('#l-ref_title', el).value.trim(), ref_year: $('#l-ref_year', el).value, ref_source: $('#l-ref_source', el).value.trim(), authors: w.authors.map(a => a.trim()) }); $('#l-refview', el).textContent = r ? `表記：${r}` : ''; };
+  // これまでの著者から選ぶ：空いている欄があればそこへ、なければ欄を増やす
+  const auSel = $('#l-ausel', el);
+  if (auSel) auSel.onchange = () => {
+    const a = auSel.value; auSel.value = ''; if (!a) return;
+    if (w.authors.some(x => x.trim() === a)) return toast(`${a} はもう入っています`);
+    const i = w.authors.findIndex(x => !x.trim());
+    if (i >= 0) w.authors[i] = a; else w.authors.push(a);
+    drawAuthors(); refView();
+  };
+  // これまでの掲載誌から選ぶ：誌名を入れ、巻号・ページを続けて打てるようにする
+  const jSel = $('#l-jsel', el);
+  if (jSel) jSel.onchange = () => {
+    const j = jSel.value; jSel.value = ''; if (!j) return;
+    const src = $('#l-ref_source', el), rest = src.value.trim().slice(journalOf(src.value).length).trim();
+    src.value = j + ' ' + rest; refView();
+    src.focus(); src.setSelectionRange(src.value.length, src.value.length);
+  };
   $('#l-auadd', el).onclick = () => { w.authors.push(''); drawAuthors(); const l = $$('.l-au', el); l[l.length - 1].focus(); };
   ['l-ref_title', 'l-ref_year', 'l-ref_source'].forEach(id => $('#' + id, el).addEventListener('input', refView));
   const docSel = $('#l-doc', el);
