@@ -1,6 +1,5 @@
 // CSV と zip（CSV＋写真）の書き出し・読み込み
 import { sciParts, setSciParts } from './sciname.js';
-import { genusOf } from './format.js';
 
 export const COLUMNS = [
   'id', 'record_type', 'date', 'time', 'recorder',

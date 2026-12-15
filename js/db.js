@@ -49,6 +49,7 @@ function tx(store, mode, fn) {
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
 export const getAll = store => tx(store, 'readonly', s => req(s.getAll()));
+export const keys = store => tx(store, 'readonly', s => req(s.getAllKeys()));
 export const get = (store, key) => tx(store, 'readonly', s => req(s.get(key)));
 const SCI_STORES = ['records', 'lit', 'species'];
 let putHook = null;

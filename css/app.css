@@ -113,12 +113,8 @@ html[data-mode=red] .me { background: #ff3b2f; border-color: #000; }
 .btn.sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
 .btn:disabled { opacity: .5; }
 .btn:focus-visible, .round:focus-visible, .fab:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
-.kv { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 15px; }
-.kv > * { padding: 4px 0; }
 .item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .item > span { flex: 1; }
-.progress { height: 8px; border-radius: 4px; background: var(--panel); overflow: hidden; margin: 8px 0; }
-.progress i { display: block; height: 100%; background: var(--acc); width: 0; }
 
 /* 入力 */
 label.f { display: block; font-size: 14px; color: var(--sub); margin: 12px 0 4px; }
@@ -256,10 +252,6 @@ body.cursoring .tabs { pointer-events: none; opacity: .4; }
 .compass .needle { width: 14px; height: 30px; display: block; background: linear-gradient(#d33 0 50%, var(--sub) 50% 100%); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: transform .2s; }
 .compass[aria-pressed=true] { border-color: var(--acc); border-width: 2px; }
 html[data-mode=red] .compass .needle { background: linear-gradient(#ff3b2f 0 50%, #5a0f0a 50% 100%); }
-.me-wrap { position: relative; width: 18px; height: 18px; }
-.me-cone { position: absolute; left: -21px; top: -21px; width: 60px; height: 60px; background: conic-gradient(from -30deg, #2a7de155 0 60deg, transparent 60deg); border-radius: 50%; display: none; }
-.me-cone.on { display: block; }
-html[data-mode=red] .me-cone { background: conic-gradient(from -30deg, #ff3b2f55 0 60deg, transparent 60deg); }
 .navbar { position: absolute; z-index: 600; left: 10px; right: 10px; bottom: 86px; margin: 0 auto; max-width: 520px; background: var(--band); color: var(--bandink); border-radius: 14px; padding: 8px 8px 8px 10px; display: flex; align-items: center; gap: 10px; box-shadow: 0 4px 14px #0004; }
 .nv-arrow { width: 48px; height: 48px; flex: none; display: grid; place-items: center; font-size: 30px; font-weight: 700; border-radius: 50%; background: var(--acc); color: var(--accink); transition: transform .2s; }
 .nv-txt { flex: 1; display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }

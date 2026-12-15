@@ -2,10 +2,10 @@
 import { splitSci } from './sciname.js';
 import { romanDate, coordText, litMonths } from './format.js';
 import { TILE_URL, ATTRIBUTION } from './tiles.js';
-import { $, $$, esc, S, live, speciesKey, recordRow, fillThumbs, freeUrls, openSheet, familyColor } from './ui.js';
+import { $, $$, esc, S, live, speciesKey, recordRow, fillThumbs, openSheet, familyColor } from './ui.js';
 import { openRename } from './rename.js';
 import { findReg, openReg } from './registry.js';
-import { litOfSpecies, openLit, litTitle, litWhen } from './lit.js';
+import { litOfSpecies, openLit, litWhen } from './lit.js';
 
 let q = '', gq = '';
 let show = 'all'; // all | rec | reg（未記録）

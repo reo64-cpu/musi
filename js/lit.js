@@ -3,7 +3,7 @@ import { coordInputs, bindCoord, coordError } from './coord.js';
 import { linkTaxa } from './taxdict.js';
 import { sciInputs, bindSci, splitSci } from './sciname.js';
 import * as db from './db.js';
-import { coordText, distance, parseLooseDate, litPeriod, ROMAN } from './format.js';
+import { coordText, parseLooseDate, litPeriod, ROMAN } from './format.js';
 import { reverseGeocode } from './geo.js';
 import { $, $$, esc, S, live, stamp, toast, ask, openSheet, ORDERS, familyColor } from './ui.js';
 import { findReg, TAXA } from './registry.js';
@@ -253,4 +253,3 @@ export function openLit(entry, keep = {}) {
 }
 
 // 近くの文献記録（記録画面などで使える）
-export const litNear = (p, m = 1000) => S.lit.filter(e => e.lat != null && distance(p, e) <= m);

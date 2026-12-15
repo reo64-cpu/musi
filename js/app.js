@@ -2,15 +2,15 @@
 import { coordInputs, bindCoord, coordError } from './coord.js';
 import { initTaxDict, learnTaxa, linkTaxa } from './taxdict.js';
 import * as db from './db.js';
-import { romanDate, labelDate, coordText, genusOf, specimenNo, parseSpecimenNo, today, nowTime, defaultRecordDate, distance, TRAP_METHODS } from './format.js';
+import { romanDate, labelDate, coordText, specimenNo, parseSpecimenNo, today, nowTime, defaultRecordDate, distance, TRAP_METHODS } from './format.js';
 import { fillRecord, reverseGeocode } from './geo.js';
-import { LAYERS, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, download, removeArea, cachedTileCount } from './tiles.js';
+import { LAYERS, ATTRIBUTION, tilesFor, bboxAround, OVERVIEW, MAX_TILES, download, removeArea, cachedTileCount, pruneTiles } from './tiles.js';
 import { makePhoto } from './photos.js';
 import { toCSV, parseCSV, rowToRecord, photoName, plansToCSV, placesToCSV, speciesToCSV, litToCSV, csvToObjects } from './csv.js';
 import { applyReg } from './registry.js';
 import { renderLit, litIcon, litPopup, bindLitPopup, litOfSpecies, openLit, upgradeLit } from './lit.js';
 import { makeLabelPdf } from './labels.js';
-import { $, $$, esc, stamp, fmtAcc, recTitle, clean, S, live, ORDERS, familyColor, toast, ask, saveBlob, loadScript, thumbUrl, freeUrls } from './ui.js';
+import { $, $$, esc, stamp, fmtAcc, recTitle, clean, S, live, ORDERS, familyColor, toast, ask, saveBlob, loadScript, thumbUrl } from './ui.js';
 import { renderSearch } from './search.js';
 import { renderSpecies } from './species.js';
 import { renderCalendar, openPlan } from './calendar.js';
@@ -39,6 +39,7 @@ async function start() {
   if (!S.settings.pinLayers) S.settings.pinLayers = { rec: S.settings.pinShow !== 'places', lit: true, place: S.settings.pinShow !== 'records' };
   Object.assign(S.fn, { openRecord, show, renderMarkers, renderList, saveSettings, openPlace, saveArea, focusRecords, newRecord, syncGeo, saveRecordObj, startCursor, startNav, recordSpecies, openLit });
   await purgeTrash();
+  setTimeout(cleanup, 8000);
   initMap();
   initTabs();
   initCompass();
@@ -747,6 +748,20 @@ async function syncGeo() {
   renderMarkers(); renderList();
 }
 
+// ---------- 不要なデータの掃除 ----------
+async function cleanup() {
+  try {
+    // 入力画面が開いているあいだ（写真を保存している途中かもしれない）はやめておく
+    if (!$('#sheet').hidden || importing) return setTimeout(cleanup, 60000);
+    const all = await db.keys('photos');
+    const used = new Set(S.records.flatMap(r => (r.photos || []).map(p => p.id)));
+    const orphan = all.filter(k => !used.has(k));
+    if (orphan.length) await db.delMany('photos', orphan);
+    const n = await pruneTiles(await db.getAreas(), S.settings.overviewSaved);
+    if (orphan.length || n) console.info(`掃除：写真 ${orphan.length}枚、地図タイル ${n}枚を削除`);
+  } catch (e) { console.warn(e); }
+}
+
 // ---------- ゴミ箱 ----------
 async function purgeTrash() {
   const lim = Date.now() - TRASH_DAYS * 86400000;
@@ -838,7 +853,7 @@ let fontCache = null;
 async function labelLibs() {
   await loadScript('vendor/pdf-lib.min.js'); await loadScript('vendor/fontkit.umd.min.js');
   if (!fontCache) {
-    const [jp, it] = await Promise.all(['fonts/NotoSansJP-Regular.ttf', 'fonts/NotoSerif-Italic.ttf'].map(u => fetch(u).then(r => r.arrayBuffer())));
+    const [jp, it] = await Promise.all(['fonts/NotoSansJP-Regular.woff2', 'fonts/NotoSerif-Italic.woff2'].map(u => fetch(u).then(r => r.arrayBuffer())));
     fontCache = { jp, it };
   }
   return { lib: { PDFLib: window.PDFLib, fontkit: window.fontkit }, fontBytes: fontCache };
@@ -990,7 +1005,12 @@ function mergeSettings(s) {
   saveSettings();
 }
 
+let importing = 0;
 async function importRows(text, zip) {
+  importing++;
+  try { return await importRowsInner(text, zip); } finally { importing--; }
+}
+async function importRowsInner(text, zip) {
   const rows = parseCSV(text);
   if (rows.length < 2) return toast('読み込める記録がありません');
   const head = rows[0];

@@ -71,6 +71,18 @@ export async function removeArea(area, others) {
   for (const u of tilesFor(area.bbox, area.zmin, area.zmax, area.type || 'std')) if (!keep.has(u)) await cache.delete(u);
 }
 
+// 保存した範囲（と日本全体の地図）以外のタイル＝地図を見たときに自動で溜まったもの。
+// 新しいものから keepBrowse 枚だけ残し、それより古いものを消す
+export async function pruneTiles(areas, overviewSaved, keepBrowse = 1500) {
+  const keep = new Set(areas.flatMap(a => tilesFor(a.bbox, a.zmin, a.zmax, a.type || 'std')));
+  if (overviewSaved) for (const u of tilesFor(OVERVIEW.bbox, OVERVIEW.zmin, OVERVIEW.zmax)) keep.add(u);
+  const cache = await caches.open(TILE_CACHE);
+  const browse = (await cache.keys()).map(r => r.url).filter(u => !keep.has(u));
+  const old = browse.slice(0, Math.max(0, browse.length - keepBrowse)); // keys() は古い順
+  for (const u of old) await cache.delete(u);
+  return old.length;
+}
+
 export async function cachedTileCount() {
   try { const c = await caches.open(TILE_CACHE); return (await c.keys()).length; } catch { return 0; }
 }

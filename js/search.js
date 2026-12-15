@@ -96,4 +96,3 @@ export function renderSearch() {
   if (!built || n !== stampN) { build(); stampN = n; }
   results();
 }
-export function invalidateSearch() { built = false; }
