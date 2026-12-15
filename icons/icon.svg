@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="rr"><rect width="512" height="512" rx="116"/></clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c5e45"/>
+      <stop offset=".5" stop-color="#23916a"/>
+      <stop offset="1" stop-color="#9bd46c"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".88" cy=".12" r=".6">
+      <stop offset="0" stop-color="#fff6cf" stop-opacity=".8"/>
+      <stop offset=".45" stop-color="#fff6cf" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#fff6cf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pin" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ddeedd"/>
+    </linearGradient>
+    <linearGradient id="bug" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3db1f0"/>
+      <stop offset=".6" stop-color="#1b78c4"/>
+      <stop offset="1" stop-color="#0f4f8c"/>
+    </linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="8" dy="14" stdDeviation="14" flood-color="#04301d" flood-opacity=".38"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#rr)">
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#sun)"/>
+  <!-- 歩いた道（点線）：ピンの先から右へ、次の地点へ -->
+  <path d="M176 438 C 240 452, 316 446, 360 410 S 404 352, 410 330" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="11" stroke-linecap="round" stroke-dasharray="1 25"/>
+  <circle cx="412" cy="318" r="16" fill="#ffd866"/>
+  <circle cx="412" cy="318" r="7" fill="#fff8de"/>
+  <!-- ピン（左に傾く） -->
+  <g transform="rotate(-14 190 290)" filter="url(#sh)">
+    <path d="M190 446 C 152 388 62 334 62 248 A128 128 0 1 1 318 248 C 318 334 228 388 190 446 Z" fill="url(#pin)"/>
+  </g>
+  <!-- カミキリムシ（右上へ歩く。長い触角がピンの外へ） -->
+  <g transform="translate(176 262) rotate(28)">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-7 -86 C -16 -140, 10 -190, 62 -206 S 138 -196, 152 -160" stroke="#fff" stroke-width="16"/>
+      <path d="M7 -86 C 30 -128, 86 -146, 128 -132 S 186 -88, 186 -50" stroke="#fff" stroke-width="16"/>
+      <path d="M-7 -86 C -16 -140, 10 -190, 62 -206 S 138 -196, 152 -160" stroke="#123f6e" stroke-width="8.5" stroke-dasharray="24 6"/>
+      <path d="M7 -86 C 30 -128, 86 -146, 128 -132 S 186 -88, 186 -50" stroke="#123f6e" stroke-width="8.5" stroke-dasharray="24 6"/>
+    </g>
+    <g stroke="#123f6e" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <path d="M-16 -50 l-22 -12 l-6 -12"/><path d="M16 -50 l22 -12 l6 -12"/>
+      <path d="M-22 -10 l-26 2 l-8 12"/><path d="M22 -10 l26 2 l8 12"/>
+      <path d="M-20 36 l-22 18 l-2 16"/><path d="M20 36 l22 18 l2 16"/>
+    </g>
+    <ellipse cx="0" cy="-80" rx="13" ry="12" fill="url(#bug)"/>
+    <path d="M-20 -54 C -22 -70 -12 -66 0 -68 C 12 -66 22 -70 20 -54 C 22 -40 14 -34 0 -34 C -14 -34 -22 -40 -20 -54 Z" fill="url(#bug)"/>
+    <path d="M0 -30 C -26 -30 -28 -8 -27 30 C -26 70 -14 96 0 100 C 14 96 26 70 27 30 C 28 -8 26 -30 0 -30 Z" fill="url(#bug)"/>
+    <path d="M0 -28 V 98" stroke="#c9ebff" stroke-width="3" opacity=".75"/>
+    <ellipse cx="-13" cy="4" rx="6.5" ry="9" fill="#0b2b4a"/><ellipse cx="14" cy="10" rx="6" ry="8" fill="#0b2b4a"/>
+    <ellipse cx="-12" cy="52" rx="6" ry="9" fill="#0b2b4a"/><ellipse cx="13" cy="56" rx="6.5" ry="9" fill="#0b2b4a"/>
+    <ellipse cx="-14" cy="-12" rx="4.5" ry="13" fill="#fff" opacity=".4"/>
+  </g>
+  </g>
+</svg>
